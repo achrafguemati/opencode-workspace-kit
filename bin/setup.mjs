@@ -1,0 +1,279 @@
+#!/usr/bin/env node
+/**
+ * opencode-workspace-kit — idempotent installer for a verified OpenCode setup.
+ *
+ * What it does
+ *   1. checks Node / OpenCode / git
+ *   2. backs up ~/.config/opencode/opencode.json
+ *   3. installs package plugins through `opencode plugin add`
+ *   4. merges MCP servers into config (never touching your providers/models)
+ *   5. installs bundled skills into ~/.config/opencode/skills
+ *   6. prints verification commands and runs them
+ *
+ * It never reads, prints or rewrites your API keys.
+ *
+ * Usage
+ *   node bin/setup.mjs                 full setup
+ *   node bin/setup.mjs --dry-run       show the plan, change nothing
+ *   node bin/setup.mjs --no-plugins    skip plugins
+ *   node bin/setup.mjs --no-mcp        skip MCP servers
+ *   node bin/setup.mjs --no-skills     skip skills
+ *   node bin/setup.mjs --force         overwrite existing MCP entries
+ */
+
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const HOME = os.homedir();
+const CONFIG_DIR = process.env.OPENCODE_CONFIG_DIR || path.join(HOME, '.config', 'opencode');
+const CONFIG = path.join(CONFIG_DIR, 'opencode.json');
+const SKILLS_DIR = path.join(CONFIG_DIR, 'skills');
+
+const args = new Set(process.argv.slice(2));
+const DRY = args.has('--dry-run');
+const FORCE = args.has('--force');
+const DO_PLUGINS = !args.has('--no-plugins');
+const DO_MCP = !args.has('--no-mcp');
+const DO_SKILLS = !args.has('--no-skills');
+
+const C = {
+  reset: '\x1b[0m', dim: '\x1b[2m', bold: '\x1b[1m',
+  green: '\x1b[32m', yellow: '\x1b[33m', red: '\x1b[31m', cyan: '\x1b[36m',
+};
+const ok = (m) => console.log(`${C.green}ok${C.reset}   ${m}`);
+const warn = (m) => console.log(`${C.yellow}warn${C.reset} ${m}`);
+const bad = (m) => console.log(`${C.red}FAIL${C.reset} ${m}`);
+const info = (m) => console.log(`${C.cyan}::${C.reset}   ${m}`);
+const head = (m) => console.log(`\n${C.bold}${m}${C.reset}`);
+
+/* ------------------------------------------------------------------ *
+ * Verified stack. Every entry below was tested; see docs/EVIDENCE.md
+ * ------------------------------------------------------------------ */
+
+const PLUGINS = [
+  { spec: '@upstash/context7-opencode', label: 'context7' },
+  { spec: '@tarquinen/opencode-dcp', label: 'opencode-dcp' },
+  { spec: 'opencode-mem', label: 'opencode-mem' },
+  { spec: '@mohak34/opencode-notifier', label: 'opencode-notifier' },
+  {
+    spec: 'superpowers@git+https://github.com/obra/superpowers.git#v7.0.2',
+    label: 'superpowers',
+    optional: true,
+    note: 'injects a large instruction block into every session',
+  },
+];
+
+const MCP = {
+  context7: { type: 'remote', url: 'https://mcp.context7.com/mcp' },
+  exa: { type: 'remote', url: 'https://mcp.exa.ai/mcp' },
+  playwright: {
+    type: 'local',
+    command: ['npx', '-y', '@playwright/mcp@latest', '--headless'],
+  },
+  donsetch: {
+    type: 'local',
+    command: ['npx', '-y', 'donsetch@5.7.10', 'mcp', '--stdio'],
+  },
+  'open-websearch': {
+    type: 'local',
+    command: ['npx', '-y', 'open-websearch@2.2.0'],
+    environment: {
+      DEFAULT_SEARCH_ENGINE: 'duckduckgo',
+      ALLOWED_SEARCH_ENGINES: 'duckduckgo',
+    },
+  },
+};
+
+/* ------------------------------------------------------------------ */
+
+function quoteWin(s) {
+  return /[\s"&|<>^]/.test(s) ? `"${s.replace(/"/g, '\\"')}"` : s;
+}
+
+function run(cmd, cmdArgs = [], opts = {}) {
+  const stdio = opts.quiet ? 'pipe' : 'inherit';
+  const { quiet, ...rest } = opts;
+  if (process.platform === 'win32') {
+    // `opencode` is a .ps1/.cmd shim on Windows, so a shell is required.
+    // Build one quoted command line instead of passing args with shell:true
+    // (avoids Node's DEP0190 warning and quoting surprises).
+    const line = [cmd, ...cmdArgs].map(quoteWin).join(' ');
+    return spawnSync(line, { shell: true, stdio, encoding: 'utf8', ...rest });
+  }
+  return spawnSync(cmd, cmdArgs, { stdio, encoding: 'utf8', ...rest });
+}
+
+function readConfig() {
+  if (!fs.existsSync(CONFIG)) return { cfg: {}, existed: false };
+  const raw = fs.readFileSync(CONFIG, 'utf8').replace(/^\uFEFF/, '');
+  try {
+    return { cfg: JSON.parse(raw), existed: true };
+  } catch (e) {
+    bad(`existing config is not valid JSON: ${CONFIG}`);
+    console.error(e.message);
+    process.exit(1);
+  }
+}
+
+function writeConfig(cfg) {
+  fs.mkdirSync(path.dirname(CONFIG), { recursive: true });
+  fs.writeFileSync(CONFIG, JSON.stringify(cfg, null, 2) + '\n', 'utf8');
+}
+
+function checkPrereqs() {
+  head('1. Prerequisites');
+  const major = Number(process.versions.node.split('.')[0]);
+  if (major >= 22) ok(`node ${process.versions.node}`);
+  else {
+    bad(`node ${process.versions.node} — package plugins need Node >= 22`);
+    process.exit(1);
+  }
+
+  const git = run('git', ['--version'], { quiet: true });
+  if (git.status === 0) ok(git.stdout.trim());
+  else warn('git not found — skill sync from upstream repos will be unavailable');
+
+  const oc = run('opencode', ['--version'], { quiet: true });
+  if (oc.status === 0) ok(`opencode ${oc.stdout.trim()}`);
+  else {
+    bad('opencode CLI not on PATH');
+    info('install: npm i -g @opencode-ai/cli');
+    process.exit(1);
+  }
+}
+
+function backupConfig() {
+  if (!fs.existsSync(CONFIG)) {
+    info(`no config yet, a fresh one will be created at ${CONFIG}`);
+    return null;
+  }
+  const stamp = new Date().toISOString().replace(/[:.]/g, '').slice(0, 15);
+  const bak = `${CONFIG}.bak-${stamp}`;
+  if (!DRY) fs.copyFileSync(CONFIG, bak);
+  ok(`backup -> ${path.basename(bak)}`);
+  return bak;
+}
+
+function installPlugins() {
+  head('3. Plugins');
+  for (const p of PLUGINS) {
+    if (DRY) {
+      info(`would run: opencode plugin add ${p.spec}`);
+      continue;
+    }
+    const res = run('opencode', ['plugin', 'add', p.spec], { quiet: true });
+    if (res.status === 0) {
+      ok(`${p.label} installed`);
+    } else if (p.optional) {
+      warn(`${p.label} skipped (optional)`);
+    } else {
+      warn(`${p.label} failed to install — continuing`);
+      if (res.stderr) console.log(C.dim + res.stderr.trim().split('\n')[0] + C.reset);
+    }
+  }
+}
+
+function mergeMcp() {
+  head('4. MCP servers');
+  const { cfg } = readConfig();
+
+  cfg.mcp = cfg.mcp || {};
+  cfg.mcp.servers = cfg.mcp.servers || {};
+
+  // Migrate v1-style servers that were placed directly under `mcp`.
+  const RESERVED = new Set(['servers', 'timeout']);
+  for (const [name, value] of Object.entries(cfg.mcp)) {
+    if (RESERVED.has(name)) continue;
+    if (value && typeof value === 'object' && (value.type === 'local' || value.type === 'remote')) {
+      if (!cfg.mcp.servers[name]) cfg.mcp.servers[name] = value;
+      delete cfg.mcp[name];
+      warn(`migrated legacy mcp.${name} -> mcp.servers.${name}`);
+    }
+  }
+
+  for (const [name, entry] of Object.entries(MCP)) {
+    if (cfg.mcp.servers[name] && !FORCE) {
+      info(`${name} already present, kept as-is`);
+      continue;
+    }
+    // `enabled` is not a valid field; `disabled` is. Strip anything invalid.
+    const clean = JSON.parse(JSON.stringify(entry));
+    delete clean.enabled;
+    cfg.mcp.servers[name] = clean;
+    ok(`${name} added`);
+  }
+
+  if (!cfg.websearch) {
+    cfg.websearch = { provider: 'random' };
+    ok('websearch.provider = random');
+  }
+
+  if (DRY) {
+    info('would write config');
+    return;
+  }
+  // Validate by round-trip before persisting.
+  const text = JSON.stringify(cfg, null, 2);
+  JSON.parse(text);
+  writeConfig(cfg);
+  ok(`${CONFIG} written (${Buffer.byteLength(text)} bytes)`);
+}
+
+function installSkills() {
+  head('5. Skills');
+  const src = path.join(ROOT, 'skills');
+  if (!fs.existsSync(src)) {
+    warn('no bundled skills directory');
+    return;
+  }
+  fs.mkdirSync(SKILLS_DIR, { recursive: true });
+  for (const name of fs.readdirSync(src)) {
+    const from = path.join(src, name);
+    if (!fs.statSync(from).isDirectory()) continue;
+    const to = path.join(SKILLS_DIR, name);
+    if (DRY) {
+      info(`would copy skill ${name}`);
+      continue;
+    }
+    fs.cpSync(from, to, { recursive: true });
+    ok(`skill ${name}`);
+  }
+  info('more skills: node bin/sync-skills.mjs');
+}
+
+function verify() {
+  head('6. Verify');
+  if (DRY) {
+    info('skipped in dry-run');
+    return;
+  }
+  const mcp = run('opencode', ['mcp', 'list'], { quiet: true });
+  console.log(mcp.stdout?.trim() || '(no output)');
+  const pl = run('opencode', ['plugin', 'list'], { quiet: true });
+  console.log(pl.stdout?.trim() || '(no output)');
+  console.log(`\n${C.dim}First MCP start can take 10-30s (npx cold start). A "pending" entry usually means "wait".${C.reset}`);
+}
+
+/* ------------------------------------------------------------------ */
+
+console.log(`${C.bold}opencode-workspace-kit${C.reset} ${C.dim}${DRY ? '(dry run)' : ''}${C.reset}`);
+console.log(`${C.dim}config: ${CONFIG}${C.reset}`);
+
+checkPrereqs();
+head('2. Backup');
+backupConfig();
+
+if (DO_PLUGINS) installPlugins();
+if (DO_MCP) mergeMcp();
+if (DO_SKILLS) installSkills();
+
+verify();
+
+head('Done');
+console.log(`Restart OpenCode to load new MCP servers and skills.
+Web search sanity check: ask "search for opencode plugins and open a reddit thread".
+Docs: docs/EVIDENCE.md · Prompt for another AI: AI-PROMPT.md`);

@@ -1,0 +1,183 @@
+# Prompt: fix and complete an OpenCode workspace
+
+Paste everything below into another AI agent that has shell access to the machine.
+Replace the three `<<< >>>` fields first.
+
+---
+
+You are configuring **OpenCode** on a real machine, end to end. Work until the
+verification at the bottom passes. Do not stop at a plan.
+
+## Target
+
+- OS: `<<< Windows 11 / macOS 14 / Ubuntu 24.04 >>>`
+- Shell: `<<< PowerShell 5.1 / zsh / bash >>>`
+- Goal: a workspace where **web search, URL fetching, library docs, memory, notifications
+  and skill-driven workflows all work**, using current plugins, MCP servers and skills —
+  official where good, community where the official one is missing or worse.
+- Existing state: `<<< fresh install / config already has providers — preserve them >>>`
+
+## Hard rules (these are the traps; they were all measured, not guessed)
+
+1. **MCP servers go under `mcp.servers.<name>`.** Placing them directly under `mcp`
+   still "works" but is deprecated in v2.
+2. **`enabled` is not a field. Never write it.** The schema is
+   `additionalProperties: false` and the only switch is `disabled: true`.
+3. **Plugins use the plural key `plugins`.** The singular `plugin` is deprecated.
+   Local plugin paths must be **directories**, not files — a file path is silently skipped.
+   Bare `.js`/`.ts` files dropped into `~/.config/opencode/plugins/` are auto-discovered
+   anyway, so the array is only needed for npm packages and directories.
+4. **`provider` is deprecated; `providers` is current** and uses `settings.apiKey`
+   instead of `options.apiKey`. Don't migrate a working config unless asked.
+5. **Never invent a version or a repo.** Check `npm view <pkg> version` and the GitHub API
+   before installing. Half the "best tool" lists circulating contain repos that do not
+   build on Windows, are abandoned, or have the star count wrong by 7x.
+6. **Never print, commit or paste an API key.** If the config already contains one,
+   leave it exactly where it is.
+7. **A self-hosted search engine cannot fix a blocked IP.** SearXNG, Crawl4AI, local
+   Playwright and MCP-fetch all run on the user's own egress. Google and Reddit block
+   whole datacenter/VPN ranges. Only hosted services with their own IPs work there.
+   Test before recommending.
+8. **Star count is not a quality signal for search MCPs.** Measure. See the tier table.
+
+## Verified stack to install
+
+Install in this order. Everything below was tested on Windows 11 + Node 24 in December 2026.
+
+### a. Plugins
+
+```
+opencode plugin add @upstash/context7-opencode
+opencode plugin add @tarquinen/opencode-dcp        # dynamic context pruning
+opencode plugin add opencode-mem                    # persistent memory (local Turso, no cloud)
+opencode plugin add @mohak34/opencode-notifier      # desktop notification when a turn ends
+opencode plugin add "superpowers@git+https://github.com/obra/superpowers.git#v7.0.2"
+```
+
+- **`superpowers` is not the npm package of that name** — that one is an unrelated 2022
+  package at v0.0.2. You must use the git URL. It registers ~15 process skills
+  (brainstorming, systematic-debugging, TDD, writing-plans, verification-before-completion…).
+- **Warning to surface to the user:** superpowers injects a large instruction block into
+  *every* session, and it stacks badly with `opencode-dcp`. If a free/quantised model
+  (GLM, Kimi) starts behaving worse, disable DCP by prefixing its entry with `-`.
+- If `plugin add` fails for a git spec on Windows, fall back to
+  `git clone --depth 1 --branch v7.0.2 https://github.com/obra/superpowers.git <dir>` and
+  add the **directory** path to `plugins`.
+
+### b. MCP servers (merge into `mcp.servers`, preserving existing entries)
+
+```json
+{
+  "context7": { "type": "remote", "url": "https://mcp.context7.com/mcp" },
+  "exa":      { "type": "remote", "url": "https://mcp.exa.ai/mcp" },
+  "playwright": {
+    "type": "local",
+    "command": ["npx", "-y", "@playwright/mcp@latest", "--headless"]
+  },
+  "donsetch": {
+    "type": "local",
+    "command": ["npx", "-y", "donsetch@5.7.10", "mcp", "--stdio"]
+  },
+  "open-websearch": {
+    "type": "local",
+    "command": ["npx", "-y", "open-websearch@2.2.0"],
+    "environment": {
+      "DEFAULT_SEARCH_ENGINE": "duckduckgo",
+      "ALLOWED_SEARCH_ENGINES": "duckduckgo"
+    }
+  }
+}
+```
+
+Also set `"websearch": { "provider": "random" }` at the top level.
+
+Notes that save hours:
+- `donsetch` **requires the `mcp --stdio` arguments**. Without them the server exits
+  with code 0 and OpenCode reports `failed: MCP server process exited with code 0`.
+- `exa`'s `web_search_exa` requires **both** `query` and `objective`. Omitting either
+  is a validation error.
+- `open-websearch`'s default engine (bing) fails with "exceeded the regional redirect
+  limit"; pin it to DuckDuckGo as above.
+- First `opencode mcp list` often shows `pending` for npx-based servers. Wait, then re-run.
+
+### c. Skills
+
+Copy any skill folder into `~/.config/opencode/skills/<id>/SKILL.md`.
+The folder name becomes the skill id, and a skill without `description` in its
+frontmatter is never advertised.
+
+Reliable sources (shallow-clone and copy, do **not** use `npx skills update -g` —
+verified to crash the OpenCode server):
+
+| Repo | Skills |
+|---|---|
+| `obra/superpowers` | installed automatically by the plugin |
+| `vercel-labs/agent-skills` | web-design-guidelines, react-best-practices, vercel-optimize, composition-patterns, deploy-to-vercel, vercel-cli-with-tokens, react-view-transitions, writing-guidelines |
+| `mblode/agent-skills` | ui-design, ui-verification, typography-audit |
+| `addyosmani/web-quality-skills` | accessibility, best-practices, core-web-vitals, performance, seo, web-quality-audit |
+| `mattpocock/skills` | code-review, diagnosing-bugs, improve-codebase-architecture, tdd (under `skills/engineering/`) |
+| `getsentry/skills` | security-review |
+| `anthropics/skills` | frontend-design |
+| `vercel-labs/skills` | find-skills |
+| `mvanhorn/last30days-skill` | last30days |
+
+A skill that is a folder of loose files with no `SKILL.md` at its root **will not load**.
+This happened with `vercel-optimize` from a package-manager install; verify with
+`Test-Path <dir>/SKILL.md`.
+
+### d. Recommended custom skill
+
+Install `resilient-web-research` from this repo (`skills/resilient-web-research/`).
+It encodes the measured fallback ladder so the agent stops retrying layers that are
+known to fail on the machine.
+
+## What NOT to install, and why
+
+| Tool | Reason |
+|---|---|
+| `firecrawl` MCP without a key | connects fine, then every call returns "Anonymous keyless access is unavailable" — pure context cost |
+| GitHub MCP without a PAT | `api.githubcopilot.com/mcp/` returns 401; needs `GITHUB_PERSONAL_ACCESS_TOKEN`. Note the URL is **https**, not http |
+| Sequential-Thinking MCP | the OpenCode community explicitly recommends dropping it; it costs tokens for little gain |
+| Memory MCP | duplicates `opencode-mem` |
+| SearXNG / `searxng-mcp-server` | needs a running SearXNG instance (Docker); still uses your IP |
+| `sweetcornna/free-search-mcp` | **no Windows build** — releases are darwin/linux only, and it is not on npm |
+| `free-search-mcp` via `uvx` | `uv` is usually absent; don't assume it |
+| `wigolo` | high stars, but returns "DDG returned 202 captcha challenge" on datacenter IPs |
+| `mcpsurfr` | ~273 downloads/month, 2 releases ever — unmaintained risk |
+| Vercel `ui-ux-pro-max-cli` | only if no local `ui-ux-pro-max` skill already exists |
+
+## Procedure
+
+1. Detect: `node -v`, `npm -v`, `git --version`, `opencode --version`, and whether
+   `go`, `cargo`, `uv`, `uvx`, `docker` exist. **Record which are missing** — that decides
+   what is even installable. Do not install a Go/Docker/uvx tool on a machine without them.
+2. Back up the config:
+   `Copy-Item ~/.config/opencode/opencode.json ~/.config/opencode/opencode.json.bak-<ts>`
+3. Install plugins (section a). Re-run `opencode plugin list` after each batch.
+4. Merge MCP servers (section b) with a **JSON round-trip**: read → parse → mutate →
+   `JSON.stringify(obj, null, 2)` → parse again to validate → write UTF-8 without BOM.
+   Do not hand-edit whitespace: `opencode.json` written by PowerShell `ConvertTo-Json`
+   has non-uniform indentation that breaks naive find-and-replace, and a failed splice
+   can corrupt the file. Keep the backup until verification passes.
+5. Install skills (section c). Verify each has `SKILL.md`.
+6. Restart OpenCode, then run the verification below.
+
+## Verification — all of these must pass
+
+```powershell
+opencode mcp list        # every server "connected", none "failed"
+opencode plugin list     # every package listed with a version
+node bin/verify.mjs      # config schema, skills, search readiness
+```
+
+Then prove the two things the workspace exists for, with real calls:
+
+1. **Search** — run a query ("opencode plugins") through `donsetch` and through the
+   built-in `websearch`. Both must return actual results with URLs, not an error body.
+2. **Fetch a hostile page** — fetch `https://www.reddit.com/r/opencodeCLI/` and
+   `https://www.google.com/search?q=opencode+plugins`.
+   `donsetch` should return real content for both. If it returns a consent wall or
+   `/sorry/`, the network path is filtered — report that plainly instead of pretending.
+
+Finish with a table: what is installed (name, version, source), what was skipped and why,
+what still needs a human (API keys, PATs), and the exact rollback command for the config backup.

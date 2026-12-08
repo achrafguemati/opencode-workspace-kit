@@ -1,0 +1,122 @@
+#!/usr/bin/env node
+/**
+ * verify.mjs — read-only health report for an OpenCode workspace.
+ * Exits non-zero if a hard requirement is missing.
+ */
+
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { spawnSync } from 'node:child_process';
+
+const HOME = os.homedir();
+const CONFIG = process.env.OPENCODE_CONFIG_DIR
+  ? path.join(process.env.OPENCODE_CONFIG_DIR, 'opencode.json')
+  : path.join(HOME, '.config', 'opencode', 'opencode.json');
+const SKILL_DIRS = [
+  path.join(HOME, '.config', 'opencode', 'skills'),
+  path.join(HOME, '.agents', 'skills'),
+  path.join(HOME, '.opencode', 'skills'),
+];
+
+const C = { reset: '\x1b[0m', dim: '\x1b[2m', bold: '\x1b[1m', green: '\x1b[32m', red: '\x1b[31m', yellow: '\x1b[33m' };
+let hardFail = 0;
+
+const ok = (m) => console.log(`  ${C.green}ok${C.reset}   ${m}`);
+const bad = (m) => { console.log(`  ${C.red}FAIL${C.reset} ${m}`); hardFail++; };
+const warn = (m) => console.log(`  ${C.yellow}warn${C.reset} ${m}`);
+const head = (m) => console.log(`\n${C.bold}${m}${C.reset}`);
+
+function quoteWin(s) {
+  return /[\s"&|<>^]/.test(s) ? `"${s.replace(/"/g, '\\"')}"` : s;
+}
+
+function sh(cmd, args = []) {
+  if (process.platform === 'win32') {
+    // `opencode` is a .ps1 shim: a shell is required, and args must be
+    // joined into one quoted command line or they get dropped.
+    const line = [cmd, ...args].map(quoteWin).join(' ');
+    return spawnSync(line, { shell: true, encoding: 'utf8' });
+  }
+  return spawnSync(cmd, args, { encoding: 'utf8' });
+}
+
+head('Runtime');
+const nodeMajor = Number(process.versions.node.split('.')[0]);
+if (nodeMajor >= 22) ok(`node ${process.versions.node}`);
+else warn(`node ${process.versions.node} — plugins need >= 22`);
+
+const oc = sh('opencode', ['--version']);
+if (oc.status === 0) ok(`opencode ${oc.stdout.trim()}`);
+else bad('opencode not on PATH');
+
+head('Config');
+if (!fs.existsSync(CONFIG)) {
+  bad(`missing ${CONFIG}`);
+} else {
+  try {
+    const cfgRaw = fs.readFileSync(CONFIG, 'utf8').replace(/^\uFEFF/, '');
+    const cfg = JSON.parse(cfgRaw);
+    ok(`${CONFIG} (${Buffer.byteLength(cfgRaw)} bytes)`);
+
+    const providers = Object.keys(cfg.provider || cfg.providers || {}).length;
+    const commands = Object.keys(cfg.commands || {}).length;
+    const plugins = Array.isArray(cfg.plugins) ? cfg.plugins.length : 0;
+    const servers = cfg.mcp?.servers ? Object.keys(cfg.mcp.servers) : [];
+    console.log(`       providers=${providers} commands=${commands} plugins=${plugins} mcp=${servers.length}`);
+
+    if (cfg.plugin) warn('deprecated top-level "plugin" key present (use "plugins")');
+    if (cfg.mcp) {
+      const legacy = Object.keys(cfg.mcp).filter((k) => !['servers', 'timeout'].includes(k));
+      if (legacy.length) warn(`legacy mcp entries outside mcp.servers: ${legacy.join(', ')}`);
+    }
+    for (const [name, entry] of Object.entries(cfg.mcp?.servers || {})) {
+      if ('enabled' in entry) bad(`mcp.servers.${name} uses invalid field "enabled" (use "disabled")`);
+      if (entry.type === 'local' && !Array.isArray(entry.command)) bad(`mcp.servers.${name} missing string[] command`);
+      if (entry.type === 'remote' && !entry.url) bad(`mcp.servers.${name} missing url`);
+    }
+    if (!cfg.websearch) warn('no websearch provider configured (built-in search may 402)');
+  } catch (e) {
+    bad(`invalid JSON: ${e.message}`);
+  }
+}
+
+function tidy(text) {
+  return (text || '').replace(/\r?\n\s*\r?\n/g, '\n').replace(/\s+$/gm, '').trimEnd();
+}
+
+head('MCP servers');
+const mcp = sh('opencode', ['mcp', 'list']);
+console.log(tidy(mcp.stdout).replace(/^/gm, '       ') || '       (no output)');
+if (/✗|failed|error/i.test(mcp.stdout || '')) warn('at least one MCP server is not connected');
+
+head('Plugins');
+const pl = sh('opencode', ['plugin', 'list']);
+console.log(tidy(pl.stdout).replace(/^/gm, '       ') || '       (no output)');
+
+head('Skills');
+for (const dir of SKILL_DIRS) {
+  if (!fs.existsSync(dir)) continue;
+  const skills = fs.readdirSync(dir).filter((n) => fs.existsSync(path.join(dir, n, 'SKILL.md')));
+  const broken = fs.readdirSync(dir).filter((n) => {
+    const p = path.join(dir, n);
+    return fs.statSync(p).isDirectory() && !fs.existsSync(path.join(p, 'SKILL.md'));
+  });
+  ok(`${dir} — ${skills.length} valid`);
+  if (broken.length) warn(`  missing SKILL.md (never load): ${broken.join(', ')}`);
+}
+
+head('Search readiness');
+const cfg = fs.existsSync(CONFIG) ? JSON.parse(fs.readFileSync(CONFIG, 'utf8').replace(/^\uFEFF/, '')) : {};
+const servers = Object.keys(cfg.mcp?.servers || {});
+for (const need of ['donsetch', 'exa', 'context7']) {
+  if (servers.includes(need)) ok(`${need} configured`);
+  else warn(`${need} not configured — web research will be weaker`);
+}
+const keyVars = ['EXA_API_KEY', 'TAVILY_API_KEY', 'FIRECRAWL_API_KEY', 'PARALLEL_API_KEY'];
+const set = keyVars.filter((k) => process.env[k]);
+if (set.length) ok(`search keys present: ${set.join(', ')}`);
+else warn('no search provider API key set — built-in websearch relies on failover');
+
+console.log(hardFail ? `\n${C.red}${hardFail} hard failure(s).${C.reset}` : `\n${C.green}All hard checks passed.${C.reset}`);
+process.exit(hardFail ? 1 : 0);

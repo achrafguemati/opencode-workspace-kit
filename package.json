@@ -1,0 +1,26 @@
+{
+  "name": "opencode-workspace-kit",
+  "version": "1.0.0",
+  "description": "Reproducible, verified OpenCode workspace: plugins, MCP servers and skills that actually work on Windows, macOS and Linux.",
+  "type": "module",
+  "bin": {
+    "opencode-workspace-kit": "bin/setup.mjs"
+  },
+  "scripts": {
+    "setup": "node bin/setup.mjs",
+    "sync-skills": "node bin/sync-skills.mjs",
+    "verify": "node bin/verify.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "license": "MIT",
+  "keywords": [
+    "opencode",
+    "mcp",
+    "skills",
+    "plugins",
+    "web-search",
+    "scaffold"
+  ]
+}

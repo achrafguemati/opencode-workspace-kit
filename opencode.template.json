@@ -1,0 +1,41 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "websearch": {
+    "provider": "random"
+  },
+  "mcp": {
+    "servers": {
+      "context7": {
+        "type": "remote",
+        "url": "https://mcp.context7.com/mcp"
+      },
+      "exa": {
+        "type": "remote",
+        "url": "https://mcp.exa.ai/mcp"
+      },
+      "playwright": {
+        "type": "local",
+        "command": ["npx", "-y", "@playwright/mcp@latest", "--headless"]
+      },
+      "donsetch": {
+        "type": "local",
+        "command": ["npx", "-y", "donsetch@5.7.10", "mcp", "--stdio"]
+      },
+      "open-websearch": {
+        "type": "local",
+        "command": ["npx", "-y", "open-websearch@2.2.0"],
+        "environment": {
+          "DEFAULT_SEARCH_ENGINE": "duckduckgo",
+          "ALLOWED_SEARCH_ENGINES": "duckduckgo"
+        }
+      }
+    }
+  },
+  "plugins": [
+    "@upstash/context7-opencode",
+    "@tarquinen/opencode-dcp",
+    "opencode-mem",
+    "@mohak34/opencode-notifier",
+    "superpowers@git+https://github.com/obra/superpowers.git#v7.0.2"
+  ]
+}

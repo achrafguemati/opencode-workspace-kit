@@ -1,0 +1,102 @@
+# Evidence
+
+Every claim in this repo was checked on a Windows 11 machine, Node v24.16.0, npm 11.17.0,
+Python 3.14.6, OpenCode v2.1.4, on 2026-12-08. No Docker, no WSL, no `go`, no `cargo`,
+no `uv`/`uvx` installed.
+
+## Search / fetch tier table
+
+| Tier | Tool | Search | Fetch Google | Fetch Reddit | Verdict |
+|---|---|---|---|---|---|
+| 1 | **donsetch 5.7.10** | ✅ 4 hits / 1.1 s | ✅ real SERP | ✅ post + threaded comments | **primary** |
+| 1 | exa (remote MCP) | ✅ | ⚠️ | ✅ own egress | primary fallback |
+| 1 | context7 MCP | ✅ library docs | — | — | best for API questions |
+| 1 | built-in `websearch` | ✅ | ⚠️ | ✅ | `provider: "random"` |
+| 2 | open-websearch 2.2.0 | ✅ DDG only | ❌ | ❌ returns `"Reddit"` | search only |
+| 2 | `@fffangchenghao/dsh-web-search` 0.24.8 | ✅ 8 hits, 3.3 k chars | ❌ | ❌ needs local Playwright | best non-primary search |
+| 2 | `@zhafron/mcp-web-search` 1.3.0 | ✅ 3 hits | ? | ? | arg is **`q`**, not `query` |
+| 3 | wigolo 0.3.6 | ❌ `DDG returned 202 captcha challenge` | — | — | 5.6 k stars, fails here |
+| 3 | duckduckgo-mcp-server (pip) | ❌ bot detection | — | — | |
+| 3 | `@dragoscirjan/mcp-searchable` 1.0.4 | ❌ returned `[]` | — | — | |
+| 3 | agent-web-search v0.3.0 | ❌ `mojeek … timed out` | — | — | arg is `search_query` |
+| 3 | ddgs 9.16.1 | ⚠️ brave/yahoo work, then rate-limit | — | — | never unattended |
+| 4 | sweetcornna/free-search-mcp | — | — | — | **no Windows build**, not on npm |
+| 4 | Role1776/mcp-retrieval | — | — | — | needs Go 1.25.5 |
+| 4 | delta97/local-search | — | — | — | Docker Compose + 4 GB images |
+| 4 | bumbaRasch/searxng-mcp-server | — | — | — | needs running SearXNG |
+| 4 | tamb/simple-web-search-mcp | — | — | — | not published on npm |
+| 4 | micaelmalta/fetch-mcp | — | — | — | `uvx` only |
+| inert | firecrawl MCP | ❌ "Anonymous keyless access is unavailable" | ❌ | ❌ | needs bearer key |
+
+"Tier 4" means *not runnable on a machine without Go/Docker/uv* — not a judgement of quality.
+
+### The structural finding
+
+Self-hosted search runs on the user's own egress IP. Google and Reddit block those ranges
+at the network layer, so SearXNG, Crawl4AI, a local Playwright render and MCP-fetch all fail
+identically. Only hosted services with independent egress (donsetch, Exa, Firecrawl with a
+key, Crawl4AI Cloud) can read those sites. This is why the ladder is ordered by *egress*,
+not by features or stars.
+
+## Endpoint probes
+
+| Endpoint | Result |
+|---|---|
+| `https://mcp.exa.ai/mcp` | 200 keyless; `web_search_exa` needs **both** `query` and `objective` |
+| `https://mcp.firecrawl.dev/v2/mcp` | 200 keyless, but tools/list needs a bearer key for any call |
+| `https://mcp.context7.com/mcp` | 200 |
+| `https://api.githubcopilot.com/mcp/` | **401** without `GITHUB_PERSONAL_ACCESS_TOKEN` (note: **https**) |
+| `https://r.jina.ai/<url>` | 403 on Google, blocked on Reddit |
+| `https://defuddle.md/<host/path>` | 502 on Google, metadata-only on Reddit |
+
+## Versions verified at time of writing
+
+```
+node 24.16.0 · npm 11.17.0 · opencode 2.1.4
+donsetch 5.7.10 · open-websearch 2.2.0 · exa-mcp-server 3.5.1 · firecrawl-mcp 3.42.0
+@playwright/mcp 0.0.86 · @upstash/context7-opencode 0.2.2 · opencode-mem 3.0.5
+opencode-notifier 1.3.3 · @tarquinen/opencode-dcp 3.2.2
+superpowers v7.0.2 = c62ffea8267a70de07583e153544d355b6748a56 (git only; the npm
+package named "superpowers" is an unrelated 2022 package at v0.0.2)
+```
+
+## Config schema traps (from the published config schema)
+
+| Trap | Truth |
+|---|---|
+| servers directly under `mcp` | deprecated; use `mcp.servers.<name>` |
+| `"enabled": true` | **not a field**; `additionalProperties: false`; use `disabled` |
+| `plugin` (singular) | deprecated; use `plugins` |
+| `plugins: ["./file.js"]` | local paths must be **directories**; files are skipped (but `.js` files in the plugins dir are auto-discovered) |
+| `provider` | deprecated; `providers` is current and uses `settings.apiKey` |
+| unset `${VAR}` | substituted with an **empty string**, not left alone — set vars before referencing them |
+
+## Other measured gotchas
+
+- `donsetch` without `mcp --stdio` exits 0 immediately; OpenCode shows
+  `failed: MCP server process exited with code 0`.
+- `open-websearch` default engine (bing) → "exceeded the regional redirect limit (1)".
+  DuckDuckGo works.
+- `npx skills update -g` crashes the OpenCode server (reproduced 3×). `skills list` also
+  reports `~/.agents/skills` as "untracked" even with a populated `.skill-lock.json`.
+- A skill folder without `SKILL.md` at its root never loads. `vercel-optimize` shipped
+  like that from a package-manager install.
+- `opencode.json` written by PowerShell `ConvertTo-Json` has non-uniform indentation;
+  naive find-and-replace editing corrupts it. Use a JSON round-trip.
+
+## What still needs a human
+
+| Gap | Effect | Fix |
+|---|---|---|
+| No search API key | built-in `websearch` depends on provider failover | free Tavily key (~1k/mo) |
+| No `GITHUB_PERSONAL_ACCESS_TOKEN` | GitHub MCP unusable | mint a PAT with `repo` scope |
+| No Firecrawl key | that server is inert | skip it, or add a bearer key |
+
+## Rollback
+
+The installer writes `opencode.json.bak-<timestamp>` next to the config.
+
+```powershell
+Copy-Item "$env:USERPROFILE\.config\opencode\opencode.json.bak-<timestamp>" `
+          "$env:USERPROFILE\.config\opencode\opencode.json" -Force
+```

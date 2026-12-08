@@ -1,0 +1,93 @@
+# opencode-workspace-kit
+
+A reproducible, **measured** OpenCode workspace: plugins, MCP servers and skills that
+actually work — plus the prompt to hand the whole job to another AI.
+
+Most "best OpenCode setup" lists are copy-paste fiction. This repo only contains things
+that were installed and executed on a real Windows 11 machine with Node 24, and it records
+what failed so you don't burn an evening on it.
+
+## Quick start
+
+```powershell
+git clone https://github.com/achrafguemati/opencode-workspace-kit.git
+cd opencode-workspace-kit
+node bin/setup.mjs --dry-run   # see the plan
+node bin/setup.mjs             # do it
+```
+
+macOS / Linux:
+
+```bash
+git clone https://github.com/achrafguemati/opencode-workspace-kit.git
+cd opencode-workspace-kit
+node bin/setup.mjs
+```
+
+Then restart OpenCode and check:
+
+```powershell
+node bin/verify.mjs
+```
+
+A config backup is written before anything changes. Rollback is one `copy` away.
+
+## What you get
+
+| Layer | Installed |
+|---|---|
+| **MCP** | `context7` (library docs) · `exa` (hosted search + fetch) · `playwright` (headless browser) · `donsetch` (keyless search + fetch, reads Google and Reddit) · `open-websearch` (DuckDuckGo) |
+| **Plugins** | `context7` · `opencode-dcp` (context pruning) · `opencode-mem` (persistent memory) · `opencode-notifier` (desktop notifications) · `superpowers` (15 process skills) |
+| **Skills** | `resilient-web-research` (bundled) + 25 curated third-party skills via `bin/sync-skills.mjs` |
+
+Nothing here requires an API key. Optional keys (Tavily, Exa, Firecrawl, a GitHub PAT)
+upgrade specific layers — see [docs/EVIDENCE.md](docs/EVIDENCE.md).
+
+## Why `donsetch` leads the search ladder
+
+Measured on 2026-12-08 from a normal residential Windows machine:
+
+| Layer | Google SERP | Reddit thread | Notes |
+|---|---|---|---|
+| `donsetch web_fetch` | ✅ real results | ✅ post + comments | 1.1 s search, keyless |
+| `exa` `web_fetch_exa` | ⚠️ | ✅ | own egress IPs |
+| `webfetch` direct | ❌ interstitial | ❌ empty | |
+| `r.jina.ai` | ❌ 403 | ❌ blocked | |
+| `defuddle.md` | ❌ 502 | ❌ metadata only | |
+| Playwright headless | ❌ 429 `/sorry/` | ❌ "Prove your humanity" | |
+
+The lesson generalises: **every self-hosted option runs on your IP, so it cannot beat an
+IP-level block.** Only services with their own egress fix this.
+
+## Contents
+
+```
+bin/setup.mjs          idempotent installer (config backup, plugin add, MCP merge, skills)
+bin/sync-skills.mjs    shallow-clone + copy curated third-party skills
+bin/verify.mjs         read-only health report; non-zero exit on hard failures
+skills/                bundled skills
+AI-PROMPT.md           the paste-into-an-AI prompt that reproduces this setup
+docs/EVIDENCE.md       tier tables, measured failures, versions
+opencode.template.json sanitized config skeleton (no keys, ever)
+```
+
+## The prompt
+
+If you'd rather have another AI do it — or you're on a machine you can't run scripts on —
+paste [AI-PROMPT.md](AI-PROMPT.md). It carries the schema traps, the verified versions,
+the install order, and the verification that must pass.
+
+## Honest limits
+
+- `superpowers` adds a large instruction block to **every** session. It is the biggest
+  context cost in this kit. Remove it if you're on a small-context model.
+- `opencode-dcp` and quantised GLM/Kimi models have a reported bad interaction. Disable
+  DCP with a `-` prefix on its `plugins` entry if output degrades.
+- `firecrawl` is deliberately **not** installed: without a key it connects and then fails
+  every call.
+- Skills installed by `npx skills` are reported as "untracked" and `skills update -g`
+  crashes the OpenCode server (verified). That's why `bin/sync-skills.mjs` uses git.
+
+## License
+
+MIT

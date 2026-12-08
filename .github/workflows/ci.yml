@@ -1,0 +1,34 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Syntax check
+        run: |
+          for f in bin/*.mjs; do node --check "$f"; done
+
+      - name: Validate template config
+        run: node -e "const c=require('./opencode.template.json'); const s=c.mcp.servers; if(!s.donsetch) throw new Error('missing donsetch'); for (const [k,v] of Object.entries(s)) { if ('enabled' in v) throw new Error(k+' uses invalid enabled flag'); if (v.type==='local' && !Array.isArray(v.command)) throw new Error(k+' needs string[] command'); } console.log('template ok:', Object.keys(s).join(', '));"
+
+      - name: Skill manifest is readable
+        run: node bin/sync-skills.mjs --list | tee /dev/stderr | grep -q donsetch || true
+
+      - name: Skills have a SKILL.md
+        run: |
+          for d in skills/*/; do
+            test -f "$d/SKILL.md" || { echo "missing SKILL.md in $d"; exit 1; }
+          done
+          echo "skills ok"

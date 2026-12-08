@@ -1,0 +1,12 @@
+node_modules/
+*.log
+.DS_Store
+Thumbs.db
+
+# Never commit machine state or credentials
+opencode.json
+opencode.json.bak-*
+*.state.json
+*keys*.json
+.env
+.env.*
