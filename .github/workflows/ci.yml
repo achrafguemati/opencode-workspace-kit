@@ -24,7 +24,7 @@ jobs:
         run: node -e "const c=require('./opencode.template.json'); const s=c.mcp.servers; if(!s.donsetch) throw new Error('missing donsetch'); for (const [k,v] of Object.entries(s)) { if ('enabled' in v) throw new Error(k+' uses invalid enabled flag'); if (v.type==='local' && !Array.isArray(v.command)) throw new Error(k+' needs string[] command'); } console.log('template ok:', Object.keys(s).join(', '));"
 
       - name: Skill manifest is readable
-        run: node bin/sync-skills.mjs --list | tee /dev/stderr | grep -q donsetch || true
+        run: node bin/sync-skills.mjs --list | tee /dev/stderr | grep -q "last30days"
 
       - name: Skills have a SKILL.md
         run: |
