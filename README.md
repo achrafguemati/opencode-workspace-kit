@@ -50,12 +50,13 @@ real browser. Four layers are installed, ranked by measurement:
 
 | Tier | Server | Engine | Measured |
 |---|---|---|---|
-| 0 | `scrapling` CLI (109k★) | Camoufox stealth fetcher | ✅ Google **5.2 s** · ✅ Reddit **8.3 s**, clean text · ❌ Cloudflare |
+| 0a | `camofox-browser` (12.7k*star*) | Camoufox REST server | OK Google **3.9 s** - OK Reddit **4.1 s** - FAIL Cloudflare |
+| 0b | `scrapling` CLI (109k*star*) | Camoufox stealth fetcher | OK Google **5.2 s** - OK Reddit **8.3 s**, clean text - FAIL Cloudflare |
 | 1 | `flaresolverr` (16.4k★) | real Chrome + challenge solver | ✅ **Cloudflare solved in 17 s** · ✅ Google SERP · ✅ Reddit threads |
 | 2 | `stealth-browser` (3.4k★) | nodriver | ✅ Google, Bing, DDG, Brave · ❌ Cloudflare Turnstile · ❌ Reddit |
 | 3 | `invisible-playwright` (699★) | stealth Firefox | fallback engine only: ✅ plain sites · ❌ Google 429 · ❌ Reddit |
 
-Scrapling is a CLI, not an MCP server, on purpose: it costs no tool-schema context and one
+`camofox-browser` is the fastest warm path (about 4 s for Google and Reddit) and runs as a small local REST server on port 9377. Scrapling is a CLI, not an MCP server, on purpose: it costs no tool-schema context and one
 command returns already-extracted text. Use it for volume, FlareSolverr when a challenge
 actually blocks. The stealth browsers fix *fingerprints*; FlareSolverr fixes *challenges* by
 driving a real Chrome until the page clears and holding `cf_clearance`. What none of them

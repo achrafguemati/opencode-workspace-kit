@@ -8,7 +8,8 @@ on a normal Windows 11 machine, not by star count alone.
 
 | Tier | Server | ★ | License | Engine | Install |
 |---|---|---|---|---|---|
-| **0** | [`D4Vinci/Scrapling`](https://github.com/D4Vinci/Scrapling) | 109049 | BSD-3 | Camoufox stealth fetcher, returns clean text | `uv tool install "scrapling[all]"` — CLI, not an MCP |
+| **0a** | [`jo-inc/camofox-browser`](https://github.com/jo-inc/camofox-browser) | 12687 | MIT | Camoufox REST server, persistent sessions | `npm i -g camofox-browser`, then `camofox open "<url>"` |
+| **0b** | [`D4Vinci/Scrapling`](https://github.com/D4Vinci/Scrapling) | 109049 | BSD-3 | Camoufox stealth fetcher, returns clean text | `uv tool install "scrapling[all]"` — CLI, not an MCP |
 | **1** | [`FlareSolverr/FlareSolverr`](https://github.com/FlareSolverr/FlareSolverr) | 16464 | MIT | real Chrome + challenge solver | standalone binary, see below |
 | **2** | [`vibheksoni/stealth-browser-mcp`](https://github.com/vibheksoni/stealth-browser-mcp) | 3433 | MIT | nodriver (CDP) | `uvx --from browserstealthmcp stealth-browser-mcp` |
 | **3** | [`feder-cr/invisible_playwright_mcp`](https://github.com/feder-cr/invisible_playwright_mcp) | 699 | MIT | stealth Firefox | `uvx invisible-playwright-mcp` |

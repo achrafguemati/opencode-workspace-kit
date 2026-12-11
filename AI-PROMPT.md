@@ -122,6 +122,7 @@ install — a Windows binary plus a thin MCP wrapper.
 }
 ```
 
+- **Tier 0a - `camofox-browser` (12.7k*star*):** `npm i -g camofox-browser`, then `camofox open "<URL>" --format json` and `camofox get-text`. Server on port 9377. Measured Google 3.9 s, Reddit 4.1 s, Cloudflare FAIL. First run needs `npm run browser:install` in the package dir.
 - **Tier 0 — `scrapling` (109k★), a CLI not an MCP.** `uv tool install "scrapling[all]"` then
   `scrapling install` once. Core-only installs are broken (`ModuleNotFoundError: click`).
   Fetch with `scrapling extract fetch "<URL>" "$env:TEMP\page.txt" --timeout 90000
