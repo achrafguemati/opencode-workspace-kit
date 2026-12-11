@@ -8,13 +8,14 @@ on a normal Windows 11 machine, not by star count alone.
 
 | Tier | Server | ★ | License | Engine | Install |
 |---|---|---|---|---|---|
-| **1** | [`vibheksoni/stealth-browser-mcp`](https://github.com/vibheksoni/stealth-browser-mcp) | 3433 | MIT | nodriver (CDP) | `uvx --from browserstealthmcp stealth-browser-mcp` |
-| **2** | [`feder-cr/invisible_playwright_mcp`](https://github.com/feder-cr/invisible_playwright_mcp) | 699 | MIT | stealth Firefox | `uvx invisible-playwright-mcp` |
-| **3** | [`redf0x1/camofox-mcp`](https://github.com/redf0x1/camofox-mcp) | 130 | MIT | Camoufox | see repo |
-| **3** | [`whit3rabbit/camoufox-mcp`](https://github.com/whit3rabbit/camoufox-mcp) | 60 | MIT | Camoufox | see repo |
-| 4 | `andresolbach/nodriver-mcp-server` | 8 | MIT | nodriver | minor |
-| 4 | `devadminhu/patchright-mcp` | 3 | MIT | Patchright, 69 tools | minor |
-| 4 | `esxr/camoufox-mcp` | 2 | none | Camoufox, 58 tools | minor |
+| **1** | [`FlareSolverr/FlareSolverr`](https://github.com/FlareSolverr/FlareSolverr) | 16464 | MIT | real Chrome + challenge solver | standalone binary, see below |
+| **2** | [`vibheksoni/stealth-browser-mcp`](https://github.com/vibheksoni/stealth-browser-mcp) | 3433 | MIT | nodriver (CDP) | `uvx --from browserstealthmcp stealth-browser-mcp` |
+| **3** | [`feder-cr/invisible_playwright_mcp`](https://github.com/feder-cr/invisible_playwright_mcp) | 699 | MIT | stealth Firefox | `uvx invisible-playwright-mcp` |
+| **4** | [`redf0x1/camofox-mcp`](https://github.com/redf0x1/camofox-mcp) | 130 | MIT | Camoufox | see repo |
+| **4** | [`whit3rabbit/camoufox-mcp`](https://github.com/whit3rabbit/camoufox-mcp) | 60 | MIT | Camoufox | see repo |
+| 5 | `andresolbach/nodriver-mcp-server` | 8 | MIT | nodriver | minor |
+| 5 | `devadminhu/patchright-mcp` | 3 | MIT | Patchright, 69 tools | minor |
+| 5 | `esxr/camoufox-mcp` | 2 | none | Camoufox, 58 tools | minor |
 | ✗ | `kelchm/playwright-stealth-mcp` | 0 | none | — | **archived, do not install** |
 
 Caveats that decide the ranking:
@@ -42,22 +43,55 @@ Spawned headless, 1920x1080, default fingerprint.
 | `reddit.com/r/....json` | ❌ app shell, `blocked by network security` |
 
 **The important distinction:** stealth browsers defeat *fingerprint* checks (Google's
-`/sorry/`, JS challenges, `navigator.webdriver` styles). They cannot defeat *IP reputation*
-blocks, because the request still leaves from the same address. Reddit blocks this IP, so
-no browser setting fixes it — use `donsetch` or `exa`, which fetch from their own egress.
+`/sorry/`, JS challenges, `navigator.webdriver` styles). FlareSolverr goes further: it
+drives a real Chrome until the challenge actually clears, holds the resulting
+`cf_clearance` cookie, and then fetches the page. That is why it is the only layer here
+that reads Google, Reddit and a Cloudflare challenge from the same machine.
 
-Cloudflare's "Just a moment..." page is a managed challenge. It sometimes clears on its own
-after 5-15 s; when it does not, it is an interactive Turnstile and no headless trick passes
-it honestly.
+What still cannot be fixed from this side is a *hard* IP ban — a `403` returned before any
+HTML renders, with no challenge to solve. Reddit happens to serve a solvable challenge to
+this address, so FlareSolverr gets through; a site that simply blocks the range would still
+fail, and no browser setting changes that.
+
+## FlareSolverr — install without Docker
+
+The project ships a Windows binary in its releases:
+
+1. Download `flaresolverr_windows_x64.zip` from the latest release (v3.5.2 tested, ~360 MB).
+2. Extract so you have `...\flaresolverr\flaresolverr.exe` with `_internal\` beside it.
+3. Start it: `flaresolverr.exe` — it listens on `http://127.0.0.1:8191` and exposes
+   `GET /health` and `POST /v1`.
+4. Point the MCP wrapper at it:
+
+```json
+"flaresolverr": {
+  "type": "local",
+  "command": ["npx", "-y", "mcp-flaresolverr"],
+  "environment": { "FLARESOLVERR_URL": "http://127.0.0.1:8191" }
+}
+```
+
+Autostart without admin rights: put a shortcut to `wscript.exe` running a one-line `.vbs`
+(`sh.Run """...\flaresolverr.exe""", 0, False`) in
+`%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup`. `schtasks /SC ONLOGON` returns
+"Access is denied" on a non-elevated account.
+
+Measured here: Cloudflare challenge solved in **17 s** (`cf_clearance` issued),
+`google.com/search` → 739 k chars with a real SERP, `reddit.com/r/opencodeCLI/` → 1.15 M
+chars with real post titles and scores.
+
+Cost: it is a browser, so each solve is 5–20 s and the payload is raw HTML. Extract the
+text; do not dump 1 MB into context.
 
 ## Practical order for a stubborn page
 
 1. `donsetch` `web_fetch` — fastest, works on most sites including Google and Reddit.
-2. `webfetch` — plain HTML and APIs.
-3. `stealth-browser` `spawn_browser` → `navigate` → `execute_script` for a JS-rendered page.
-4. `invisible-playwright` `browser_open` → `browser_navigate` → `browser_snapshot`
+2. `flaresolverr` `flare_get` — the hammer: real Chrome, solves Cloudflare and `/sorry/`.
+3. `webfetch` — plain HTML and APIs.
+4. `stealth-browser` `spawn_browser` → `navigate` → `execute_script` for a JS-rendered page.
+5. `invisible-playwright` `browser_open` → `browser_navigate` → `browser_snapshot`
    (see the measured limitation below before relying on it).
-5. `playwright` (the plain one) — only when neither stealth engine is installed.
+6. `playwright` (the plain one) — only when neither stealth engine is installed.
 
 ## Measured results — `invisible-playwright` (Tier 2)
 

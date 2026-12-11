@@ -102,7 +102,9 @@ Notes that save hours:
 
 ### b2. Anti-bot browsers (only when pages run fingerprint or JS challenges)
 
-Both need `uv`/`uvx`. Skip this section entirely if `uvx` is not on PATH.
+`stealth-browser` and `invisible-playwright` need `uv`/`uvx`; skip them if `uvx` is not on
+PATH. `flaresolverr` is the one that actually beats Cloudflare, and it is a separate
+install — a Windows binary plus a thin MCP wrapper.
 
 ```json
 "stealth-browser": {
@@ -112,19 +114,33 @@ Both need `uv`/`uvx`. Skip this section entirely if `uvx` is not on PATH.
 "invisible-playwright": {
   "type": "local",
   "command": ["uvx", "invisible-playwright-mcp"]
+},
+"flaresolverr": {
+  "type": "local",
+  "command": ["npx", "-y", "mcp-flaresolverr"],
+  "environment": { "FLARESOLVERR_URL": "http://127.0.0.1:8191" }
 }
 ```
 
-- Tier 1 is `stealth-browser` (3.4k★, nodriver): measured passing Google, Bing, DDG and
-  Brave, and failing Cloudflare's managed challenge.
-- Tier 2 is `invisible-playwright` (699★, stealth Firefox). Its first run downloads a
-  browser, so `browser_open` answers `{"opened": false, "cause": "downloading"}` until then.
-- **Neither fixes an IP reputation block.** Reddit rejects this address regardless of
-  fingerprint; read it with `donsetch` or `exa`, which use their own egress.
+- **Tier 1 — `flaresolverr` (16.4k★).** Download `flaresolverr_windows_x64.zip` from its
+  GitHub releases, extract, run `flaresolverr.exe` (listens on `127.0.0.1:8191`). Measured
+  here: Cloudflare challenge solved in **17 s** with a `cf_clearance` cookie, Google SERP
+  returned, Reddit thread list returned. It is the only local layer that does all three.
+  Output is raw HTML — extract the text, never dump 1 MB into context.
+- **Tier 2 — `stealth-browser` (3.4k★, nodriver).** Measured passing Google, Bing, DDG and
+  Brave; failing Cloudflare's managed challenge and Reddit.
+- **Tier 3 — `invisible-playwright` (699★, stealth Firefox).** First run downloads a browser,
+  so `browser_open` returns `{"opened": false, "cause": "downloading"}` until it finishes.
+  Measured worse than both above on this IP.
+- **What none of them fix:** a hard IP ban (a `403` before any challenge renders). If that is
+  the failure, only a different egress — residential proxy or Tor — changes it.
 - Do not install `playwright-stealth-mcp` (archived) or `playwright-extra` /
   `puppeteer-extra-plugin-stealth` (no release since 2023).
 - `stealth-browser`'s `get_page_content` saves pages over ~100 KB to a file and returns a
   path. Use `execute_script` to extract just the text you need.
+- Autostart for FlareSolverr without admin: a startup-folder shortcut to `wscript.exe`
+  running a `.vbs` with `sh.Run """...\flaresolverr.exe""", 0, False`.
+  `schtasks /SC ONLOGON` fails with "Access is denied" on a non-elevated account.
 
 ### c. Skills
 

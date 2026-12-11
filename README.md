@@ -36,7 +36,7 @@ A config backup is written before anything changes. Rollback is one `copy` away.
 
 | Layer | Installed |
 |---|---|
-| **MCP** | `context7` (library docs) · `exa` (hosted search + fetch) · `playwright` (headless browser) · `donsetch` (keyless search + fetch, reads Google and Reddit) · `open-websearch` (DuckDuckGo) · `stealth-browser` + `invisible-playwright` (anti-bot browsers, need `uv`) |
+| **MCP** | `context7` (library docs) · `exa` (hosted search + fetch) · `playwright` (headless browser) · `donsetch` (keyless search + fetch, reads Google and Reddit) · `open-websearch` (DuckDuckGo) · `stealth-browser` + `invisible-playwright` (anti-bot browsers, need `uv`) · `flaresolverr` (Cloudflare/`/sorry/` solver) |
 | **Plugins** | `context7` · `opencode-dcp` (context pruning) · `opencode-mem` (persistent memory) · `opencode-notifier` (desktop notifications) · `superpowers` (15 process skills) |
 | **Skills** | `resilient-web-research` (bundled) + 25 curated third-party skills via `bin/sync-skills.mjs` |
 
@@ -45,17 +45,23 @@ upgrade specific layers — see [docs/EVIDENCE.md](docs/EVIDENCE.md).
 
 ## When a page fights back
 
-Google's `/sorry/`, JS challenges and fingerprint checks get a stealth browser. Two are
-installed, tiered by measurement, and skipped automatically when `uv` is missing:
+Google's `/sorry/`, JS challenges, Cloudflare's "Just a moment…" and fingerprint checks get a
+real browser. Three layers are installed, ranked by measurement:
 
 | Tier | Server | Engine | Measured |
 |---|---|---|---|
-| 1 | `stealth-browser` (3.4k★) | nodriver | ✅ Google, Bing, DDG, Brave · ❌ Cloudflare Turnstile |
-| 2 | `invisible-playwright` (699★) | stealth Firefox | fallback engine only: ✅ plain sites · ❌ Google 429 · ❌ Reddit |
+| 1 | `flaresolverr` (16.4k★) | real Chrome + challenge solver | ✅ **Cloudflare solved in 17 s** · ✅ Google SERP · ✅ Reddit threads |
+| 2 | `stealth-browser` (3.4k★) | nodriver | ✅ Google, Bing, DDG, Brave · ❌ Cloudflare Turnstile · ❌ Reddit |
+| 3 | `invisible-playwright` (699★) | stealth Firefox | fallback engine only: ✅ plain sites · ❌ Google 429 · ❌ Reddit |
 
-It cannot fix an **IP reputation** block. Reddit blocks this address outright, so no
-browser setting helps — `donsetch` and `exa` read it from their own egress instead. Full
-matrix, including the six rejected candidates: [docs/ANTI-BOT.md](docs/ANTI-BOT.md).
+The stealth browsers fix *fingerprints*; FlareSolverr fixes *challenges* by driving a real
+Chrome until the page actually clears and holding the `cf_clearance` cookie. What none of
+them fixes is a hard IP ban — a 403 returned before any challenge renders. Full matrix,
+install steps and the six rejected candidates: [docs/ANTI-BOT.md](docs/ANTI-BOT.md).
+
+`setup.mjs` installs the two `uvx` browsers automatically; FlareSolverr is manual because it
+is a 360 MB binary that has to run as a local service. [docs/ANTI-BOT.md](docs/ANTI-BOT.md)
+has the four-step install.
 
 ## Why `donsetch` leads the search ladder
 
