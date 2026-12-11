@@ -122,6 +122,13 @@ install — a Windows binary plus a thin MCP wrapper.
 }
 ```
 
+- **Tier 0 — `scrapling` (109k★), a CLI not an MCP.** `uv tool install "scrapling[all]"` then
+  `scrapling install` once. Core-only installs are broken (`ModuleNotFoundError: click`).
+  Fetch with `scrapling extract fetch "<URL>" "$env:TEMP\page.txt" --timeout 90000
+  --disable-resources`; the `.txt` extension returns extracted text, not HTML. Measured:
+  Google **5.2 s**, Reddit **8.3 s** with real titles, Cloudflare ❌ even with
+  `--solve-cloudflare`. Keep it as a CLI — adding it as an MCP costs schema context for one
+  command.
 - **Tier 1 — `flaresolverr` (16.4k★).** Download `flaresolverr_windows_x64.zip` from its
   GitHub releases, extract, run `flaresolverr.exe` (listens on `127.0.0.1:8191`). Measured
   here: Cloudflare challenge solved in **17 s** with a `cf_clearance` cookie, Google SERP

@@ -46,21 +46,24 @@ upgrade specific layers — see [docs/EVIDENCE.md](docs/EVIDENCE.md).
 ## When a page fights back
 
 Google's `/sorry/`, JS challenges, Cloudflare's "Just a moment…" and fingerprint checks get a
-real browser. Three layers are installed, ranked by measurement:
+real browser. Four layers are installed, ranked by measurement:
 
 | Tier | Server | Engine | Measured |
 |---|---|---|---|
+| 0 | `scrapling` CLI (109k★) | Camoufox stealth fetcher | ✅ Google **5.2 s** · ✅ Reddit **8.3 s**, clean text · ❌ Cloudflare |
 | 1 | `flaresolverr` (16.4k★) | real Chrome + challenge solver | ✅ **Cloudflare solved in 17 s** · ✅ Google SERP · ✅ Reddit threads |
 | 2 | `stealth-browser` (3.4k★) | nodriver | ✅ Google, Bing, DDG, Brave · ❌ Cloudflare Turnstile · ❌ Reddit |
 | 3 | `invisible-playwright` (699★) | stealth Firefox | fallback engine only: ✅ plain sites · ❌ Google 429 · ❌ Reddit |
 
-The stealth browsers fix *fingerprints*; FlareSolverr fixes *challenges* by driving a real
-Chrome until the page actually clears and holding the `cf_clearance` cookie. What none of
-them fixes is a hard IP ban — a 403 returned before any challenge renders. Full matrix,
-install steps and the six rejected candidates: [docs/ANTI-BOT.md](docs/ANTI-BOT.md).
+Scrapling is a CLI, not an MCP server, on purpose: it costs no tool-schema context and one
+command returns already-extracted text. Use it for volume, FlareSolverr when a challenge
+actually blocks. The stealth browsers fix *fingerprints*; FlareSolverr fixes *challenges* by
+driving a real Chrome until the page clears and holding `cf_clearance`. What none of them
+fixes is a hard IP ban — a 403 before any challenge renders. Full matrix, install steps and
+the six rejected candidates: [docs/ANTI-BOT.md](docs/ANTI-BOT.md).
 
 `setup.mjs` installs the two `uvx` browsers automatically; FlareSolverr is manual because it
-is a 360 MB binary that has to run as a local service. [docs/ANTI-BOT.md](docs/ANTI-BOT.md)
+is a 360 MB binary that has to run as a local service, and Scrapling is one `uv tool install`.
 has the four-step install.
 
 ## Why `donsetch` leads the search ladder

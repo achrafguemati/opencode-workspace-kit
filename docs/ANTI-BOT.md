@@ -8,6 +8,7 @@ on a normal Windows 11 machine, not by star count alone.
 
 | Tier | Server | ★ | License | Engine | Install |
 |---|---|---|---|---|---|
+| **0** | [`D4Vinci/Scrapling`](https://github.com/D4Vinci/Scrapling) | 109049 | BSD-3 | Camoufox stealth fetcher, returns clean text | `uv tool install "scrapling[all]"` — CLI, not an MCP |
 | **1** | [`FlareSolverr/FlareSolverr`](https://github.com/FlareSolverr/FlareSolverr) | 16464 | MIT | real Chrome + challenge solver | standalone binary, see below |
 | **2** | [`vibheksoni/stealth-browser-mcp`](https://github.com/vibheksoni/stealth-browser-mcp) | 3433 | MIT | nodriver (CDP) | `uvx --from browserstealthmcp stealth-browser-mcp` |
 | **3** | [`feder-cr/invisible_playwright_mcp`](https://github.com/feder-cr/invisible_playwright_mcp) | 699 | MIT | stealth Firefox | `uvx invisible-playwright-mcp` |
@@ -25,7 +26,30 @@ Caveats that decide the ranking:
   wrappers are 0-3 star single-author projects. Use the library directly if you want it.
 - Everything here needs `uv`. Setup skips these servers when `uvx` is not on PATH.
 
-## Measured results — `stealth-browser-mcp` (Tier 1)
+## Measured results — `Scrapling` (Tier 0, the optimized reader)
+
+Installed as a CLI, deliberately not as an MCP server: it costs no tool-schema context and
+one command is the whole interface.
+
+```powershell
+uv tool install "scrapling[all]"    # core-only install breaks the CLI: ModuleNotFoundError: click
+scrapling install                   # one-time browser download
+scrapling extract fetch "<URL>" "$env:TEMP\page.txt" --timeout 90000 --disable-resources
+```
+
+The `.txt` extension makes it return **extracted text**, not HTML.
+
+| Target | Scrapling | FlareSolverr |
+|---|---|---|
+| `google.com/search?q=opencode+plugins` | ✅ **5.2 s**, 5.3 KB of real results | ✅ ~17 s, 739 KB HTML |
+| `www.reddit.com/r/opencodeCLI/` | ✅ **8.3 s**, 20 KB of clean text, real titles | ✅ 10–20 s, 1.2 MB HTML |
+| `scrapingcourse.com/cloudflare-challenge` (`--solve-cloudflare`) | ❌ **25.6 s**, still "Cloudflare Challenge" | ✅ **17 s**, `cf_clearance` issued |
+
+They are complementary: **Scrapling for volume and speed, FlareSolverr when a challenge
+actually blocks.** `--solve-cloudflare` retries for 10 s, gives up, and reports
+"No Cloudflare challenge found" — do not trust it on a real managed challenge.
+
+## Measured results — `stealth-browser-mcp` (Tier 2)
 
 Spawned headless, 1920x1080, default fingerprint.
 
@@ -86,14 +110,16 @@ text; do not dump 1 MB into context.
 ## Practical order for a stubborn page
 
 1. `donsetch` `web_fetch` — fastest, works on most sites including Google and Reddit.
-2. `flaresolverr` `flare_get` — the hammer: real Chrome, solves Cloudflare and `/sorry/`.
-3. `webfetch` — plain HTML and APIs.
-4. `stealth-browser` `spawn_browser` → `navigate` → `execute_script` for a JS-rendered page.
-5. `invisible-playwright` `browser_open` → `browser_navigate` → `browser_snapshot`
+2. `scrapling extract fetch "<URL>" out.txt --disable-resources` — stealth render, clean
+   text, 5–8 s. The default upgrade when `donsetch` returns a shell.
+3. `flaresolverr` `flare_get` — the hammer: real Chrome, solves Cloudflare and `/sorry/`.
+4. `webfetch` — plain HTML and APIs.
+5. `stealth-browser` `spawn_browser` → `navigate` → `execute_script` for a JS-rendered page.
+6. `invisible-playwright` `browser_open` → `browser_navigate` → `browser_snapshot`
    (see the measured limitation below before relying on it).
-6. `playwright` (the plain one) — only when neither stealth engine is installed.
+7. `playwright` (the plain one) — only when no stealth engine is installed.
 
-## Measured results — `invisible-playwright` (Tier 2)
+## Measured results — `invisible-playwright` (Tier 3)
 
 Run 2026-12-11 after its browser download finished:
 
