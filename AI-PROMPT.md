@@ -100,6 +100,32 @@ Notes that save hours:
   limit"; pin it to DuckDuckGo as above.
 - First `opencode mcp list` often shows `pending` for npx-based servers. Wait, then re-run.
 
+### b2. Anti-bot browsers (only when pages run fingerprint or JS challenges)
+
+Both need `uv`/`uvx`. Skip this section entirely if `uvx` is not on PATH.
+
+```json
+"stealth-browser": {
+  "type": "local",
+  "command": ["uvx", "--from", "browserstealthmcp", "stealth-browser-mcp"]
+},
+"invisible-playwright": {
+  "type": "local",
+  "command": ["uvx", "invisible-playwright-mcp"]
+}
+```
+
+- Tier 1 is `stealth-browser` (3.4k★, nodriver): measured passing Google, Bing, DDG and
+  Brave, and failing Cloudflare's managed challenge.
+- Tier 2 is `invisible-playwright` (699★, stealth Firefox). Its first run downloads a
+  browser, so `browser_open` answers `{"opened": false, "cause": "downloading"}` until then.
+- **Neither fixes an IP reputation block.** Reddit rejects this address regardless of
+  fingerprint; read it with `donsetch` or `exa`, which use their own egress.
+- Do not install `playwright-stealth-mcp` (archived) or `playwright-extra` /
+  `puppeteer-extra-plugin-stealth` (no release since 2023).
+- `stealth-browser`'s `get_page_content` saves pages over ~100 KB to a file and returns a
+  path. Use `execute_script` to extract just the text you need.
+
 ### c. Skills
 
 Copy any skill folder into `~/.config/opencode/skills/<id>/SKILL.md`.

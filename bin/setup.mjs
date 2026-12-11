@@ -86,6 +86,19 @@ const MCP = {
       ALLOWED_SEARCH_ENGINES: 'duckduckgo',
     },
   },
+  // Anti-bot tier. Both need `uv`; setup skips them when uvx is absent.
+  'stealth-browser': {
+    type: 'local',
+    command: ['uvx', '--from', 'browserstealthmcp', 'stealth-browser-mcp'],
+    needs: 'uvx',
+    harness: 'nodriver/CDP — passes Google, Bing, DDG, Brave; 101 tools',
+  },
+  'invisible-playwright': {
+    type: 'local',
+    command: ['uvx', 'invisible-playwright-mcp'],
+    needs: 'uvx',
+    harness: 'stealth Firefox — first run downloads a browser',
+  },
 };
 
 /* ------------------------------------------------------------------ */
@@ -105,6 +118,13 @@ function run(cmd, cmdArgs = [], opts = {}) {
     return spawnSync(line, { shell: true, stdio, encoding: 'utf8', ...rest });
   }
   return spawnSync(cmd, cmdArgs, { stdio, encoding: 'utf8', ...rest });
+}
+
+/** True when `name` resolves on PATH. Used to skip MCP servers whose runner is missing. */
+function hasCommand(name) {
+  const probe = process.platform === 'win32' ? 'where' : 'which';
+  const res = spawnSync(probe, [name], { stdio: 'pipe', encoding: 'utf8' });
+  return res.status === 0;
 }
 
 function readConfig() {
@@ -196,15 +216,20 @@ function mergeMcp() {
   }
 
   for (const [name, entry] of Object.entries(MCP)) {
+    if (entry.needs && !hasCommand(entry.needs)) {
+      warn(`${name} skipped (needs ${entry.needs} on PATH)`);
+      continue;
+    }
     if (cfg.mcp.servers[name] && !FORCE) {
       info(`${name} already present, kept as-is`);
       continue;
     }
-    // `enabled` is not a valid field; `disabled` is. Strip anything invalid.
+    // `enabled` is not a valid field; `disabled` is. Strip anything invalid,
+    // including installer-only hints such as `needs` and `harness`.
     const clean = JSON.parse(JSON.stringify(entry));
-    delete clean.enabled;
+    for (const key of ['enabled', 'needs', 'harness', 'optional', 'note']) delete clean[key];
     cfg.mcp.servers[name] = clean;
-    ok(`${name} added`);
+    ok(`${name} added${entry.harness ? ` (${entry.harness})` : ''}`);
   }
 
   if (!cfg.websearch) {

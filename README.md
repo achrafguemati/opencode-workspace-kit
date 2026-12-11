@@ -36,12 +36,26 @@ A config backup is written before anything changes. Rollback is one `copy` away.
 
 | Layer | Installed |
 |---|---|
-| **MCP** | `context7` (library docs) · `exa` (hosted search + fetch) · `playwright` (headless browser) · `donsetch` (keyless search + fetch, reads Google and Reddit) · `open-websearch` (DuckDuckGo) |
+| **MCP** | `context7` (library docs) · `exa` (hosted search + fetch) · `playwright` (headless browser) · `donsetch` (keyless search + fetch, reads Google and Reddit) · `open-websearch` (DuckDuckGo) · `stealth-browser` + `invisible-playwright` (anti-bot browsers, need `uv`) |
 | **Plugins** | `context7` · `opencode-dcp` (context pruning) · `opencode-mem` (persistent memory) · `opencode-notifier` (desktop notifications) · `superpowers` (15 process skills) |
 | **Skills** | `resilient-web-research` (bundled) + 25 curated third-party skills via `bin/sync-skills.mjs` |
 
 Nothing here requires an API key. Optional keys (Tavily, Exa, Firecrawl, a GitHub PAT)
 upgrade specific layers — see [docs/EVIDENCE.md](docs/EVIDENCE.md).
+
+## When a page fights back
+
+Google's `/sorry/`, JS challenges and fingerprint checks get a stealth browser. Two are
+installed, tiered by measurement, and skipped automatically when `uv` is missing:
+
+| Tier | Server | Engine | Measured |
+|---|---|---|---|
+| 1 | `stealth-browser` (3.4k★) | nodriver | ✅ Google, Bing, DDG, Brave · ❌ Cloudflare Turnstile |
+| 2 | `invisible-playwright` (699★) | stealth Firefox | fallback engine only: ✅ plain sites · ❌ Google 429 · ❌ Reddit |
+
+It cannot fix an **IP reputation** block. Reddit blocks this address outright, so no
+browser setting helps — `donsetch` and `exa` read it from their own egress instead. Full
+matrix, including the six rejected candidates: [docs/ANTI-BOT.md](docs/ANTI-BOT.md).
 
 ## Why `donsetch` leads the search ladder
 
@@ -68,6 +82,7 @@ bin/verify.mjs         read-only health report; non-zero exit on hard failures
 skills/                bundled skills
 AI-PROMPT.md           the paste-into-an-AI prompt that reproduces this setup
 docs/EVIDENCE.md       tier tables, measured failures, versions
+docs/ANTI-BOT.md       stealth-browser tier list and what each engine actually passes
 opencode.template.json sanitized config skeleton (no keys, ever)
 ```
 
