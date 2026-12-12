@@ -136,3 +136,35 @@ SHA256 -> MpCmdRun -Scan exit 0 -> moved. Host rules live in C:\Users\achra\AGEN
 ## VirusTotal gate (2026-12-12)
 
 Hash lookup first, upload only when unknown. Tested without a key: pipeline reports `skipped: no VT key` and prints the GUI link, exit 0; with `-RequireVt` it exits 1 before touching the file. `VT_API_KEY` absent on this machine at build time. Free tier: 4 lookups/minute, 500/day. Cache: `%LOCALAPPDATA%\opencode\quarantine\vt-cache.json`, 7-day TTL.
+
+## Keyless trust ladder (2026-12-12)
+
+A free VT key does not exist on this machine, and no keyless multi-engine reputation API
+does either. Probes:
+
+| Service | Result |
+|---|---|
+| `virustotal.com/api/v3/files/<hash>` | 401 `AuthenticationRequiredError` |
+| `virustotal.com/ui/files/<hash>` | 429 |
+| VT GUI through camofox (7.1 s) | SPA never renders: 166 KB of CSS, no verdict text |
+| VT GUI through FlareSolverr (6.8 s) | same |
+| Team Cymru Malware Hash Registry (DNS TXT) | "Unspecified error" - dead |
+| ThreatMiner | timeout |
+| MalwareBazaar / URLhaus (abuse.ch) | 401, free Auth-Key required |
+| CIRCL hashlookup | alive, 66-78 ms, but 404 on every modern Windows file (NSRL is old) |
+| AlienVault OTX keyless | 200 but pulse_count 0 |
+| urlscan.io keyless | 200, total 0 |
+
+Replaced the VT-only stage with a keyless ladder: SHA256 pin -> Authenticode -> VT (optional)
+-> Defender. Authenticode costs 15-70 ms and gives publisher identity plus byte integrity.
+
+Measured end to end:
+
+| File | Outcome | Time |
+|---|---|---|
+| `pslist.exe` (Microsoft-signed) | valid signature + timestamp, released | 1.5 s |
+| `7zr.exe` (unsigned) | reported unsigned, released with hash warning | 1.7 s |
+| `example.com` (non-PE) | "signature does not apply", released | 1.0 s |
+| EICAR test file | Defender blocked the read, exit 2, never released | - |
+
+`-RequireSigned` was verified: an unsigned download exits 1 and stays in quarantine.

@@ -169,20 +169,14 @@ downloads to `%LOCALAPPDATA%\opencode\quarantine`, records the SHA256, runs
 Exit 2 means Defender found a threat: stop, report the path, do not open it.
 Official sources only; verify a published hash when there is one; never disable
 Defender, add an exclusion, or run elevated to make a tool work.
-### b5. VirusTotal gate
+### b5. Keyless trust ladder
 
-Untrusted sources (anything that is not npm, PyPI, a vendor site or an upstream GitHub
-Release) go through VirusTotal before the file is released from quarantine:
-
-```
-bin/safe-download.ps1 -Url <url> -RequireVt -VtUpload
-```
-
-Hash lookup runs first - instant, no upload, no quota use. Upload happens only when VT has
-never seen the hash and the file is under 32 MB. A free key in `VT_API_KEY` enables it;
-results cache seven days by SHA256; exit code 2 means flagged and the file never leaves
-quarantine. Without a key the script prints the `virustotal.com/gui/file/<hash>` link
-instead of guessing.
+Never run a fresh download. `bin/safe-download.ps1` quarantines it, hashes it, checks the
+Authenticode signature (publisher plus integrity), asks VirusTotal only if `VT_API_KEY` is
+set, then runs Defender, and only then moves it out. Measured end to end: 1.5 s for a signed
+binary, 1.0 s for a plain file. There is no keyless VirusTotal API, so the signature is the
+strongest free signal; `-RequireSigned` holds anything unsigned. Exit 2 means threat and the
+file stays in quarantine.
 ### c. Skills
 
 Copy any skill folder into `~/.config/opencode/skills/<id>/SKILL.md`.

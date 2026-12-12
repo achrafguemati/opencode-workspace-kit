@@ -133,19 +133,28 @@ Every download goes through `bin/safe-download.ps1`: it lands in
 hash), is scanned by Defender, and only then moves to its destination. Exit code 2 means a
 threat and the file never leaves quarantine.
 
-## VirusTotal gate
+## Keyless trust ladder
 
-Untrusted sources — anything that is not npm, PyPI, a vendor site or an upstream GitHub
-Release — also go through VirusTotal before release:
+`safe-download.ps1` needs no API key and uploads nothing. Six stages, fastest first:
 
-`
-bin/safe-download.ps1 -Url <url> -RequireVt -VtUpload
-`
+| # | Stage | What it proves | Cost |
+|---|---|---|---|
+| 1 | download to quarantine | nothing yet | network |
+| 2 | SHA256, optional `-Sha256` pin | matches the publisher's checksum | instant |
+| 3 | Authenticode signature | publisher identity **and** unmodified bytes | 15-70 ms |
+| 4 | reputation | VirusTotal if `VT_API_KEY` exists, else the lookup link | 0.2 s / 0 |
+| 5 | Defender scan | no local or cloud-known malware | 0.1-3 s |
+| 6 | release | - | - |
 
-Hash lookup runs first: instant, no upload, no quota. Upload happens only when VT has never
-seen the hash and the file is under 32 MB. A free key in `VT_API_KEY` enables it; results
-cache seven days by SHA256; without a key the script prints the
-`virustotal.com/gui/file/<hash>` link instead of guessing.
+Measured end to end: **1.5 s** for a Microsoft-signed binary, **1.7 s** for an unsigned one,
+**1.0 s** for a plain file. A tampered signature, an AV block or a VT hit exits **2** and the
+file never leaves quarantine.
+
+There is no keyless multi-engine reputation API. VirusTotal answers `401
+AuthenticationRequiredError` without a key, its `/ui/files` endpoint answers `429`, and the GUI
+is a JavaScript app that never paints in a headless browser. abuse.ch (MalwareBazaar, URLhaus,
+ThreatFox) needs a free Auth-Key. Team Cymru's Malware Hash Registry no longer resolves. So the
+gate rests on signature plus Defender: local, free, unlimited, and faster than any upload.
 ## License
 
 MIT

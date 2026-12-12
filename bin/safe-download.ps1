@@ -1,194 +1,263 @@
 <#
 .SYNOPSIS
-  Download a file, hash it, ask VirusTotal, scan with Defender, and only then move it out.
+  Download a file, verify it, scan it, and only then move it out of quarantine.
 
 .DESCRIPTION
-  Pipeline (fast path first):
-    1/5 download      -> %LOCALAPPDATA%\opencode\quarantine
-    2/5 sha256        -> optional -Sha256 verification
-    3/5 virustotal    -> hash lookup (instant, no upload). Unknown file: upload if -VtUpload and <32 MB.
-    4/5 defender      -> MpCmdRun scan
-    5/5 release       -> move to -Destination
+  Pipeline (fast local checks first, nothing uploaded):
+    1/6 download    -> %LOCALAPPDATA%\opencode\quarantine
+    2/6 sha256      -> optional -Sha256 pin against the publisher's checksum
+    3/6 signature   -> Authenticode: who signed it, is the signature intact?
+    4/6 reputation  -> VirusTotal if VT_API_KEY exists, else NSRL known-good lookup
+    5/6 defender    -> MpCmdRun scan (cloud-assisted, MAPS on)
+    6/6 release     -> move to -Destination
 
-  VirusTotal needs a free API key in $env:VT_API_KEY (or -VtKey).
-  Without a key the step is skipped unless -RequireVt is set.
+  No API key is required. A free VT key is optional and only adds a multi-engine
+  verdict; without it the script prints the VT lookup link for a manual check.
 
-  Results are cached for 7 days in vt-cache.json keyed by SHA256, so re-checking
-  the same file is instant and does not consume the 4/min public quota.
+  A valid Authenticode signature is the strongest keyless signal: it proves the
+  publisher AND that the bytes are unmodified. An unsigned file is not
+  automatically bad, so by default it is reported and released; use -RequireSigned
+  to hold anything without a valid signature.
 
 .PARAMETER Url            Source URL (official sources only).
 .PARAMETER Destination    Where the clean file ends up. Default: Downloads.
 .PARAMETER Sha256         Expected hash. Mismatch deletes the file, exit 1.
-.PARAMETER VtKey          API key. Default: $env:VT_API_KEY.
+.PARAMETER VtKey          Optional VirusTotal key. Default: $env:VT_API_KEY.
 .PARAMETER RequireVt      Fail (exit 1) when no VirusTotal key is available.
-.PARAMETER VtUpload       Upload when VT does not know the hash (<=32 MB) and poll the analysis.
+.PARAMETER VtUpload       Upload when VT does not know the hash (<=32 MB).
+.PARAMETER RequireSigned  Fail (exit 1) unless the Authenticode signature is Valid.
+.PARAMETER NoReputation   Skip the reputation stage entirely.
 .PARAMETER NoDefender     Skip the Defender scan (not recommended).
 .PARAMETER KeepInQuarantine  Leave the clean file in quarantine.
 
 .OUTPUTS
-  0 clean, 1 failure (download/hash/missing key/scan error), 2 threat.
+  0 clean, 1 failure (download/hash/policy/scan error), 2 threat (tampered or flagged).
 #>
 [CmdletBinding()]
 param(
-  [Parameter(Mandatory = $true)][string]$Url,
-  [string]$Destination = (Join-Path $env:USERPROFILE "Downloads"),
-  [string]$Sha256,
-  [string]$VtKey = $env:VT_API_KEY,
-  [switch]$RequireVt,
-  [switch]$VtUpload,
-  [switch]$NoDefender,
-  [string]$Quarantine = (Join-Path $env:LOCALAPPDATA "opencode\quarantine"),
-  [switch]$KeepInQuarantine
+    [Parameter(Mandatory = $true)][string]$Url,
+    [string]$Destination = (Join-Path $env:USERPROFILE "Downloads"),
+    [string]$Sha256,
+    [string]$VtKey = $env:VT_API_KEY,
+    [switch]$RequireVt,
+    [switch]$VtUpload,
+    [switch]$RequireSigned,
+    [switch]$NoReputation,
+    [switch]$NoDefender,
+    [string]$Quarantine = (Join-Path $env:LOCALAPPDATA "opencode\quarantine"),
+    [switch]$KeepInQuarantine
 )
 
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 
 function Say([string]$msg) { Write-Host $msg }
-function Fail([string]$msg) { Write-Host "FAIL $msg" -ForegroundColor Red; exit 1 }
+function Warn([string]$msg) { Write-Host "      $msg" -ForegroundColor Yellow }
+function Fail([string]$msg) { Write-Host "FAIL  $msg" -ForegroundColor Red; exit 1 }
 function Threat([string]$msg) { Write-Host "THREAT $msg" -ForegroundColor Red; exit 2 }
 
-# ---------- 1/5 download ----------
+# ---------------------------------------------------------------- 1/6 download
 New-Item -ItemType Directory -Force -Path $Quarantine | Out-Null
 
 $name = [System.IO.Path]::GetFileName(([uri]$Url).AbsolutePath)
-if ([string]::IsNullOrWhiteSpace($name)) { $name = "download-{0}.bin" -f (Get-Date -Format "yyyyMMddHHmmss") }
+if ([string]::IsNullOrWhiteSpace($name)) {
+    $name = "download-{0}.bin" -f (Get-Date -Format "yyyyMMddHHmmss")
+}
 $temp = Join-Path $Quarantine $name
 $partial = "$temp.part"
 
-Say "1/5 downloading $Url"
+Say "1/6 download   $Url"
 try {
-  $sw = [System.Diagnostics.Stopwatch]::StartNew()
-  Invoke-WebRequest -Uri $Url -OutFile $partial -UseBasicParsing -MaximumRedirection 5 -TimeoutSec 300
-  Move-Item -Force $partial $temp
-  $sw.Stop()
-  $size = (Get-Item $temp).Length
-  Say ("    {0:N0} bytes in {1:N1}s" -f $size, $sw.Elapsed.TotalSeconds)
+    $sw = [System.Diagnostics.Stopwatch]::StartNew()
+    Invoke-WebRequest -Uri $Url -OutFile $partial -UseBasicParsing -MaximumRedirection 5 -TimeoutSec 300
+    Move-Item -Force $partial $temp
+    $sw.Stop()
+    $size = (Get-Item $temp).Length
+    Say ("               {0:N0} bytes in {1:N1}s" -f $size, $sw.Elapsed.TotalSeconds)
 } catch {
-  if (Test-Path $partial) { Remove-Item -Force $partial -ErrorAction SilentlyContinue }
-  Fail "download failed: $($_.Exception.Message)"
+    if (Test-Path $partial) { Remove-Item -Force $partial -ErrorAction SilentlyContinue }
+    Fail "download failed: $($_.Exception.Message)"
 }
 
-# ---------- 2/5 hash ----------
-Say "2/5 sha256"
-$hash = (Get-FileHash -Algorithm SHA256 -Path $temp).Hash
-Say "    $hash"
+# ------------------------------------------------------------------ 2/6 sha256
+Say "2/6 sha256"
+try {
+    $hash = (Get-FileHash -Algorithm SHA256 -Path $temp).Hash
+} catch {
+    if (Test-Path $temp) {
+        Threat "Defender blocked the file on access while hashing - left in $Quarantine"
+    }
+    Fail "file vanished during hashing: $($_.Exception.Message)"
+}
+Say "               $hash"
 
 if ($Sha256) {
-  if ($hash -ne $Sha256.ToUpperInvariant()) {
-    Remove-Item -Force $temp -ErrorAction SilentlyContinue
-    Fail "hash mismatch: expected $($Sha256.ToUpperInvariant())"
-  }
-  Say "    matches published hash"
-}
-
-$manifest = Join-Path $Quarantine "manifest.txt"
-Add-Content -Path $manifest -Value ("{0}  {1}  {2}" -f (Get-Date -Format "o"), $hash, $Url)
-
-# ---------- 3/5 VirusTotal ----------
-$cacheFile = Join-Path $Quarantine "vt-cache.json"
-function Read-Cache {
-  if (Test-Path $cacheFile) {
-    try { Get-Content $cacheFile -Raw | ConvertFrom-Json } catch { [pscustomobject]@{} }
-  } else { [pscustomobject]@{} }
-}
-function Save-Cache($obj) {
-  $obj | ConvertTo-Json -Depth 6 | Set-Content -Path $cacheFile -Encoding UTF8
-}
-
-Say "3/5 virustotal"
-$vtVerdict = $null
-$cache = Read-Cache
-$cached = $cache.PSObject.Properties[$hash]
-if ($cached -and $cached.Value.checkedAt) {
-  $age = (Get-Date) - [datetime]$cached.Value.checkedAt
-  if ($age.TotalDays -lt 7) {
-    $vtVerdict = [int]$cached.Value.malicious
-    Say ("    cached: {0} {1} engine(s) flagged ({2:0.#}d ago)" -f $cached.Value.status, $vtVerdict, $age.TotalDays)
-  }
-}
-
-if ($null -eq $vtVerdict) {
-  if (-not $VtKey) {
-    if ($RequireVt) { Fail "VirusTotal key missing: set VT_API_KEY or pass -VtKey" }
-    Say "    skipped: no VT key (set VT_API_KEY for automatic checks)"
-    Say "    manual: https://www.virustotal.com/gui/file/$hash"
-    $vtVerdict = -1
-  } else {
-    $headers = @{ "x-apikey" = $VtKey }
-    try {
-      $known = Invoke-RestMethod -Uri "https://www.virustotal.com/api/v3/files/$hash" -Headers $headers -TimeoutSec 30
-      $stats = $known.data.attributes.last_analysis_stats
-      $bad = [int]$stats.malicious + [int]$stats.suspicious
-      $vtVerdict = $bad
-      Say ("    {0} engine(s) flagged of {1} (VT known file)" -f $bad, ($bad + [int]$stats.undetected + [int]$stats.harmless))
-      $cache | Add-Member -NotePropertyName $hash -NotePropertyValue ([pscustomobject]@{ malicious = $bad; checkedAt = (Get-Date).ToString("o"); status = "known" }) -Force
-      Save-Cache $cache
-    } catch {
-      $code = $null
-      if ($_.Exception.Response) { $code = [int]$_.Exception.Response.StatusCode }
-      if ($code -eq 404) {
-        Say "    VT has never seen this hash"
-        if ($VtUpload -and $size -le 32MB) {
-          Say "    uploading for analysis (<=32 MB)"
-          $json = & curl.exe -s -X POST "https://www.virustotal.com/api/v3/files" -H "x-apikey: $VtKey" -F "file=@$temp" 2>$null
-          $analysisId = ($json | ConvertFrom-Json).data.id
-          if (-not $analysisId) { Fail "VT upload failed: $json" }
-          $deadline = (Get-Date).AddSeconds(90)
-          do {
-            Start-Sleep -Seconds 5
-            $a = Invoke-RestMethod -Uri "https://www.virustotal.com/api/v3/analyses/$analysisId" -Headers $headers -TimeoutSec 30
-            $state = $a.data.attributes.status
-          } while ($state -ne "completed" -and (Get-Date) -lt $deadline)
-          $stats = $a.data.attributes.stats
-          $bad = [int]$stats.malicious + [int]$stats.suspicious
-          $vtVerdict = $bad
-          Say ("    {0} engine(s) flagged (VT fresh analysis, status {1})" -f $bad, $state)
-          $cache | Add-Member -NotePropertyName $hash -NotePropertyValue ([pscustomobject]@{ malicious = $bad; checkedAt = (Get-Date).ToString("o"); status = "analyzed" }) -Force
-          Save-Cache $cache
-        } else {
-          Say "    manual: https://www.virustotal.com/gui/file/$hash"
-          $vtVerdict = -1
-        }
-      } elseif ($code -eq 401) {
-        Fail "VT rejected the API key (401)"
-      } elseif ($code -eq 429) {
-        Say "    VT rate limit (4/min free) - retry later"
-        $vtVerdict = -1
-      } else {
-        Say "    VT lookup error: $($_.Exception.Message)"
-        $vtVerdict = -1
-      }
+    if ($hash -ne $Sha256.ToUpperInvariant()) {
+        Remove-Item -Force $temp -ErrorAction SilentlyContinue
+        Fail "hash mismatch: expected $($Sha256.ToUpperInvariant())"
     }
-  }
+    Say "               matches the published checksum"
+}
+Add-Content -Path (Join-Path $Quarantine "manifest.txt") -Value ("{0}  {1}  {2}" -f (Get-Date -Format "o"), $hash, $Url)
+
+# --------------------------------------------------------------- 3/6 signature
+Say "3/6 signature"
+$signed = $false
+$signer = ""
+
+# Authenticode only applies to PE images; anything else is simply "no signature".
+$isPe = $false
+try {
+    $fs = [System.IO.File]::OpenRead($temp)
+    $mz = New-Object byte[] 2
+    [void]$fs.Read($mz, 0, 2)
+    $fs.Close()
+    $isPe = ($mz[0] -eq 0x4D -and $mz[1] -eq 0x5A)
+} catch { $isPe = $false }
+
+if (-not $isPe) {
+    Say "               not a Windows executable - signature does not apply"
+}
+try {
+    $sig = Get-AuthenticodeSignature -FilePath $temp -ErrorAction Stop
+    $status = [string]$sig.Status
+    if ($status -eq "HashMismatch") {
+        Threat "signature does not match the file - the binary was modified after signing"
+    }
+    if (-not $isPe) {
+        # nothing further to say; reported above
+    } elseif ($status -eq "Valid") {
+        $signed = $true
+        $signer = $sig.SignerCertificate.Subject
+        $cn = [regex]::Match($signer, "CN=([^,]+)").Groups[1].Value
+        Say ("               valid, signed by {0}" -f $(if ($cn) { $cn } else { $signer }))
+        $ts = $sig.TimeStamperCertificate
+        if ($ts) { Say ("               timestamped {0}" -f ([regex]::Match($ts.Subject, "CN=([^,]+)").Groups[1].Value)) }
+    } elseif ($status -eq "NotSigned") {
+        Say "               unsigned (no publisher identity)"
+    } else {
+        Say ("               {0} - signature present but not trusted" -f $status)
+        if ($sig.SignerCertificate) {
+            Say ("               claimed signer: {0}" -f $sig.SignerCertificate.Subject)
+        }
+    }
+} catch {
+    Say "               could not read signature (not a PE file?)"
 }
 
-if ($vtVerdict -gt 0) {
-  Threat "VirusTotal: $vtVerdict engine(s) flagged $hash - left in $Quarantine"
+if ($RequireSigned -and -not $signed) {
+    Fail "no valid signature and -RequireSigned was set; file left in $Quarantine"
 }
 
-# ---------- 4/5 Defender ----------
-Say "4/5 defender"
-if ($NoDefender) {
-  Say "    skipped (-NoDefender)"
+# -------------------------------------------------------------- 4/6 reputation
+Say "4/6 reputation"
+$verdict = -1
+$vtLink = "https://www.virustotal.com/gui/file/$hash"
+
+if ($NoReputation) {
+    Say "               skipped (-NoReputation)"
+} elseif ($VtKey) {
+    $cacheFile = Join-Path $Quarantine "vt-cache.json"
+    $cache = $null
+    if (Test-Path $cacheFile) {
+        try { $cache = Get-Content $cacheFile -Raw | ConvertFrom-Json } catch { $cache = $null }
+    }
+    if (-not $cache) { $cache = New-Object psobject }
+
+    $cached = $null
+    if ($cache.PSObject.Properties[$hash]) { $cached = $cache.PSObject.Properties[$hash].Value }
+    if ($cached -and $cached.checkedAt -and (((Get-Date) - [datetime]$cached.checkedAt).TotalDays -lt 7)) {
+        $verdict = [int]$cached.malicious
+        Say ("               VT cached: {0} engine(s) flagged ({1:0.#}d old)" -f $verdict, ((Get-Date) - [datetime]$cached.checkedAt).TotalDays)
+    } else {
+        $headers = @{ "x-apikey" = $VtKey }
+        try {
+            $known = Invoke-RestMethod -Uri "https://www.virustotal.com/api/v3/files/$hash" -Headers $headers -TimeoutSec 30
+            $stats = $known.data.attributes.last_analysis_stats
+            $verdict = [int]$stats.malicious + [int]$stats.suspicious
+            $total = $verdict + [int]$stats.undetected + [int]$stats.harmless
+            Say ("               VT: {0} of {1} engines flagged" -f $verdict, $total)
+            $cache | Add-Member -NotePropertyName $hash -NotePropertyValue ([pscustomobject]@{ malicious = $verdict; checkedAt = (Get-Date).ToString("o"); status = "known" }) -Force
+            $cache | ConvertTo-Json -Depth 6 | Set-Content -Path $cacheFile -Encoding UTF8
+        } catch {
+            $code = 0
+            if ($_.Exception.Response) { $code = [int]$_.Exception.Response.StatusCode }
+            if ($code -eq 404) {
+                Say "               VT has never seen this hash"
+                if ($VtUpload -and $size -le 32MB) {
+                    $json = & curl.exe -s -X POST "https://www.virustotal.com/api/v3/files" -H "x-apikey: $VtKey" -F "file=@$temp" 2>$null
+                    $analysisId = ($json | ConvertFrom-Json).data.id
+                    if ($analysisId) {
+                        $deadline = (Get-Date).AddSeconds(90)
+                        do {
+                            Start-Sleep -Seconds 5
+                            $a = Invoke-RestMethod -Uri "https://www.virustotal.com/api/v3/analyses/$analysisId" -Headers $headers -TimeoutSec 30
+                            $state = $a.data.attributes.status
+                        } while ($state -ne "completed" -and (Get-Date) -lt $deadline)
+                        $stats = $a.data.attributes.stats
+                        $verdict = [int]$stats.malicious + [int]$stats.suspicious
+                        Say ("               VT fresh scan: {0} engine(s) flagged" -f $verdict)
+                    }
+                }
+            } elseif ($code -eq 401) {
+                Fail "VT rejected the API key (401) - unset VT_API_KEY or fix it"
+            } elseif ($code -eq 429) {
+                Warn "VT rate limit (4/min free) - skipped"
+            } else {
+                Warn "VT lookup failed: $($_.Exception.Message)"
+            }
+        }
+    }
 } else {
-  $mp = Join-Path $env:ProgramFiles "Windows Defender\MpCmdRun.exe"
-  if (-not (Test-Path $mp)) { Fail "MpCmdRun.exe not found" }
-  & $mp -Scan -ScanType 3 -File $temp -DisableRemediation | Out-Null
-  $code = $LASTEXITCODE
-  if ($code -eq 2) { Threat "Defender flagged the file - left in $Quarantine" }
-  elseif ($code -ne 0) { Fail "Defender scan error (exit $code)" }
-  Say "    no threats"
+    if ($RequireVt) { Fail "no VirusTotal key: set VT_API_KEY or pass -VtKey" }
+    $circl = $null
+    try {
+        $circl = Invoke-RestMethod -Uri "https://hashlookup.circl.lu/lookup/sha256/$hash" -TimeoutSec 6
+    } catch {
+        $circl = $null
+    }
+    if ($circl -and $circl.fileinfo -and $circl.fileinfo.FileName) {
+        Say ("               known-good: {0} (NSRL reference set)" -f $circl.fileinfo.FileName)
+    } else {
+        Say "               no key - no multi-engine verdict"
+        Say ("               manual: {0}" -f $vtLink)
+    }
 }
 
-# ---------- 5/5 release ----------
+if ($verdict -gt 0) {
+    Threat "VirusTotal: $verdict engine(s) flagged $hash - left in $Quarantine"
+}
+
+# ---------------------------------------------------------------- 5/6 defender
+Say "5/6 defender"
+if ($NoDefender) {
+    Say "               skipped (-NoDefender)"
+} else {
+    $mp = Join-Path $env:ProgramFiles "Windows Defender\MpCmdRun.exe"
+    if (-not (Test-Path $mp)) { Fail "MpCmdRun.exe not found" }
+    $sw = [System.Diagnostics.Stopwatch]::StartNew()
+    & $mp -Scan -ScanType 3 -File $temp -DisableRemediation | Out-Null
+    $code = $LASTEXITCODE
+    $sw.Stop()
+    if ($code -eq 2) { Threat "Defender flagged the file - left in $Quarantine" }
+    if ($code -ne 0) { Fail "Defender scan error (exit $code)" }
+    Say ("               no threats ({0:N1}s)" -f $sw.Elapsed.TotalSeconds)
+}
+
+# ----------------------------------------------------------------- 6/6 release
 if ($KeepInQuarantine) {
-  Say "5/5 clean - kept in $temp (-KeepInQuarantine)"
-  exit 0
+    Say "6/6 clean     kept at $temp (-KeepInQuarantine)"
+    exit 0
 }
 
 New-Item -ItemType Directory -Force -Path $Destination | Out-Null
 $target = Join-Path $Destination $name
 Move-Item -Force $temp $target
-Say "5/5 clean -> $target"
+
+if ($signed) {
+    Say ("6/6 clean     signed {0} -> {1}" -f $cn, $target)
+} else {
+    Say ("6/6 clean     unsigned -> {0}" -f $target)
+    Warn "publisher unverified; hash $hash"
+}
 exit 0
