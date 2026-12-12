@@ -133,3 +133,6 @@ Defender posture checked: RealTimeProtection True, signatures 0 days old, PUAPro
 MAPSReporting 2. in/safe-download.ps1 tested end to end on a benign file: download ->
 SHA256 -> MpCmdRun -Scan exit 0 -> moved. Host rules live in C:\Users\achra\AGENTS.md
 (downloads scanned before execution, services loopback-only, no Defender exclusions).
+## VirusTotal gate (2026-12-12)
+
+Hash lookup first, upload only when unknown. Tested without a key: pipeline reports `skipped: no VT key` and prints the GUI link, exit 0; with `-RequireVt` it exits 1 before touching the file. `VT_API_KEY` absent on this machine at build time. Free tier: 4 lookups/minute, 500/day. Cache: `%LOCALAPPDATA%\opencode\quarantine\vt-cache.json`, 7-day TTL.
