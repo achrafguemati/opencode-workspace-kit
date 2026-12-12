@@ -150,6 +150,17 @@ install — a Windows binary plus a thin MCP wrapper.
   running a `.vbs` with `sh.Run """...\flaresolverr.exe""", 0, False`.
   `schtasks /SC ONLOGON` fails with "Access is denied" on a non-elevated account.
 
+### b3. Search-engine routing (only if the user needs a specific engine)
+
+| Engine | Layer | Time |
+|---|---|---|
+| Google, Bing, DuckDuckGo, Brave, Qwant | camofox-browser | 4-12 s |
+| Ecosia, Mojeek | flaresolverr | 17-33 s |
+| Startpage, SearX.be | neither works | - |
+| Yandex | none works | SmartCaptcha is not Cloudflare; only a paid SERP API reaches it |
+
+Use a distinct camofox --user session per target: one session dies after about five tabs
+and then silently returns the previous page.
 ### c. Skills
 
 Copy any skill folder into `~/.config/opencode/skills/<id>/SKILL.md`.

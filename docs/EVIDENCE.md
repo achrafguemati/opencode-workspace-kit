@@ -100,3 +100,29 @@ The installer writes `opencode.json.bak-<timestamp>` next to the config.
 Copy-Item "$env:USERPROFILE\.config\opencode\opencode.json.bak-<timestamp>" `
           "$env:USERPROFILE\.config\opencode\opencode.json" -Force
 ```
+
+## Search-engine routing (measured 2026-12-12)
+
+| Engine | Working layer | Wall time | Note |
+|---|---|---|---|
+| Google | camofox-browser | 4.4 s | 261 KB |
+| Bing | camofox-browser | 5.0 s | 124 KB, clean |
+| DuckDuckGo Lite | camofox-browser | 5.6 s | 11 KB |
+| Brave | camofox-browser | 11.6 s | 139 KB |
+| Qwant | camofox-browser | 11.2 s | 103 KB |
+| Ecosia | flaresolverr | 17.3 s | 152 KB; camofox returns a 3.5 KB shell |
+| Mojeek | flaresolverr | 33.4 s | 188 KB; camofox never opens it |
+| Startpage | neither | - | "Verify" wall on both |
+| SearX.be | neither | - | captcha |
+| Yandex | neither | - | SmartCaptcha, not Cloudflare |
+
+Yandex is unreachable by every installed layer: SmartCaptcha is a different system from
+Cloudflare, so FlareSolverr's solver does not apply; donsetch reports yandex: 0/not-asked
+and its CLI has no --sources flag. Only a paid SERP API (Serper, SearchApi, Bright Data)
+includes it.
+
+Harness trap: a single camofox session dies after roughly five tabs and then silently
+returns the previous page. Use a distinct --user bench<N> session per target.
+
+uBlock Origin Lite does not help: it is Chromium-only (MV3) while the bypass stack is
+Firefox-based, and ad blocking is unrelated to bot detection.

@@ -102,6 +102,19 @@ If you'd rather have another AI do it — or you're on a machine you can't run s
 paste [AI-PROMPT.md](AI-PROMPT.md). It carries the schema traps, the verified versions,
 the install order, and the verification that must pass.
 
+## Search engines
+
+When a query needs a specific engine, routing is measured, not guessed:
+
+| Engine | Layer | Time |
+|---|---|---|
+| Google / Bing / DDG / Brave / Qwant | camofox-browser | 4-12 s |
+| Ecosia / Mojeek | laresolverr | 17-33 s |
+| Startpage / SearX.be | neither | walled |
+| Yandex | none | SmartCaptcha, needs a paid SERP API |
+
+Details and the harness trap (one camofox session dies after ~5 tabs) are in
+[docs/EVIDENCE.md](docs/EVIDENCE.md).
 ## Honest limits
 
 - `superpowers` adds a large instruction block to **every** session. It is the biggest
