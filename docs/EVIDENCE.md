@@ -126,3 +126,10 @@ returns the previous page. Use a distinct --user bench<N> session per target.
 
 uBlock Origin Lite does not help: it is Chromium-only (MV3) while the bypass stack is
 Firefox-based, and ad blocking is unrelated to bot detection.
+
+## Safe downloads (2026-12-12)
+
+Defender posture checked: RealTimeProtection True, signatures 0 days old, PUAProtection 1,
+MAPSReporting 2. in/safe-download.ps1 tested end to end on a benign file: download ->
+SHA256 -> MpCmdRun -Scan exit 0 -> moved. Host rules live in C:\Users\achra\AGENTS.md
+(downloads scanned before execution, services loopback-only, no Defender exclusions).

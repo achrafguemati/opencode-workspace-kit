@@ -161,6 +161,14 @@ install — a Windows binary plus a thin MCP wrapper.
 
 Use a distinct camofox --user session per target: one session dies after about five tabs
 and then silently returns the previous page.
+### b4. Safe downloads
+
+Never run a freshly downloaded file. Route it through `bin/safe-download.ps1`, which
+downloads to `%LOCALAPPDATA%\opencode\quarantine`, records the SHA256, runs
+`MpCmdRun -Scan -ScanType 3 -File`, and moves the file out only on exit 0 (clean).
+Exit 2 means Defender found a threat: stop, report the path, do not open it.
+Official sources only; verify a published hash when there is one; never disable
+Defender, add an exclusion, or run elevated to make a tool work.
 ### c. Skills
 
 Copy any skill folder into `~/.config/opencode/skills/<id>/SKILL.md`.
