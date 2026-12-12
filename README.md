@@ -46,26 +46,24 @@ upgrade specific layers — see [docs/EVIDENCE.md](docs/EVIDENCE.md).
 ## When a page fights back
 
 Google's `/sorry/`, JS challenges, Cloudflare's "Just a moment…" and fingerprint checks get a
-real browser. Four layers are installed, ranked by measurement:
+real browser. Five layers are installed, ranked by measurement:
 
 | Tier | Server | Engine | Measured |
 |---|---|---|---|
-| 0a | `camofox-browser` (12.7k*star*) | Camoufox REST server | OK Google **3.9 s** - OK Reddit **4.1 s** - FAIL Cloudflare |
-| 0b | `scrapling` CLI (109k*star*) | Camoufox stealth fetcher | OK Google **5.2 s** - OK Reddit **8.3 s**, clean text - FAIL Cloudflare |
-| 1 | `flaresolverr` (16.4k★) | real Chrome + challenge solver | ✅ **Cloudflare solved in 17 s** · ✅ Google SERP · ✅ Reddit threads |
-| 2 | `stealth-browser` (3.4k★) | nodriver | ✅ Google, Bing, DDG, Brave · ❌ Cloudflare Turnstile · ❌ Reddit |
-| 3 | `invisible-playwright` (699★) | stealth Firefox | fallback engine only: ✅ plain sites · ❌ Google 429 · ❌ Reddit |
-
+| 0a | `camofox-browser` (12.7k stars) | Camoufox REST server | Google **3.9 s** / Reddit **4.1 s** / Cloudflare fail |
+| 0b | `scrapling` CLI (109k stars) | Camoufox stealth fetcher | Google **5.2 s** / Reddit **8.3 s**, clean text / Cloudflare fail |
+| 1a | `byparr` (2.2k stars) | Camoufox + invisible-playwright | Cloudflare **14.1 s** warm / Google **11.0 s** / Reddit **12.3 s** / `/load` text |
+| 1b | `flaresolverr` (16.4k stars) | real Chrome + challenge solver | Cloudflare solved in **17 s** / Google SERP / Reddit threads |
+| 2 | `stealth-browser` (3.4k stars) | nodriver | Google, Bing, DDG, Brave / Cloudflare Turnstile fail / Reddit fail |
+| 3 | `invisible-playwright` (699 stars) | stealth Firefox | plain sites only / Google 429 fail / Reddit fail |
 `camofox-browser` is the fastest warm path (about 4 s for Google and Reddit) and runs as a small local REST server on port 9377. Scrapling is a CLI, not an MCP server, on purpose: it costs no tool-schema context and one
-command returns already-extracted text. Use it for volume, FlareSolverr when a challenge
-actually blocks. The stealth browsers fix *fingerprints*; FlareSolverr fixes *challenges* by
+command returns already-extracted text. Use it for volume, `byparr` for the fastest challenge solve (14 s warm) plus `/load` text extraction, and `flaresolverr` when Byparr is cold or fails. The stealth browsers fix *fingerprints*; FlareSolverr fixes *challenges* by
 driving a real Chrome until the page clears and holding `cf_clearance`. What none of them
 fixes is a hard IP ban — a 403 before any challenge renders. Full matrix, install steps and
 the six rejected candidates: [docs/ANTI-BOT.md](docs/ANTI-BOT.md).
 
 `setup.mjs` installs the two `uvx` browsers automatically; FlareSolverr is manual because it
-is a 360 MB binary that has to run as a local service, and Scrapling is one `uv tool install`.
-has the four-step install.
+is a 360 MB binary that has to run as a local service, and Scrapling is one `uv tool install`, and Byparr is a `git clone` + `uv run` documented in [docs/ANTI-BOT.md](docs/ANTI-BOT.md).
 
 ## Why `donsetch` leads the search ladder
 

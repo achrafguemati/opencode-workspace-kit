@@ -4,13 +4,14 @@ Pages that fingerprint the browser, run a JS challenge, or redirect to `/sorry/`
 real browser with a clean fingerprint. The servers below are ranked by what was measured
 on a normal Windows 11 machine, not by star count alone.
 
-## Tier table (measured 2026-12-11)
+## Tier table (measured 2026-12-12)
 
 | Tier | Server | ★ | License | Engine | Install |
 |---|---|---|---|---|---|
 | **0a** | [`jo-inc/camofox-browser`](https://github.com/jo-inc/camofox-browser) | 12687 | MIT | Camoufox REST server, persistent sessions | `npm i -g camofox-browser`, then `camofox open "<url>"` |
 | **0b** | [`D4Vinci/Scrapling`](https://github.com/D4Vinci/Scrapling) | 109049 | BSD-3 | Camoufox stealth fetcher, returns clean text | `uv tool install "scrapling[all]"` — CLI, not an MCP |
-| **1** | [`FlareSolverr/FlareSolverr`](https://github.com/FlareSolverr/FlareSolverr) | 16464 | MIT | real Chrome + challenge solver | standalone binary, see below |
+| **1a** | [`ThePhaseless/Byparr`](https://github.com/ThePhaseless/Byparr) | 2184 | GPL-3 | Camoufox + invisible-playwright, FlareSolverr-compatible API plus `/load` text | `git clone` + `uv run main.py` on port 8192 |
+| **1b** | [`FlareSolverr/FlareSolverr`](https://github.com/FlareSolverr/FlareSolverr) | 16464 | MIT | real Chrome + challenge solver | standalone binary, see below |
 | **2** | [`vibheksoni/stealth-browser-mcp`](https://github.com/vibheksoni/stealth-browser-mcp) | 3433 | MIT | nodriver (CDP) | `uvx --from browserstealthmcp stealth-browser-mcp` |
 | **3** | [`feder-cr/invisible_playwright_mcp`](https://github.com/feder-cr/invisible_playwright_mcp) | 699 | MIT | stealth Firefox | `uvx invisible-playwright-mcp` |
 | **4** | [`redf0x1/camofox-mcp`](https://github.com/redf0x1/camofox-mcp) | 130 | MIT | Camoufox | see repo |
@@ -78,6 +79,30 @@ HTML renders, with no challenge to solve. Reddit happens to serve a solvable cha
 this address, so FlareSolverr gets through; a site that simply blocks the range would still
 fail, and no browser setting changes that.
 
+
+## Measured results - `Byparr` (Tier 1a)
+
+Installed from source, no Docker: `git clone --depth 1 https://github.com/ThePhaseless/Byparr`,
+then `uv run main.py` with `HOST=127.0.0.1` and `PORT=8192`. Autostart via
+`C:\Users\achra\tools\byparr\start-hidden.vbs` and a Startup shortcut.
+
+| Target | Byparr | FlareSolverr |
+|---|---|---|
+| Cloudflare challenge (warm) | **14.1 s** | 16.8 s |
+| Google SERP | **11.0 s** | ~17 s |
+| Reddit `/r/opencodeCLI` | **12.3 s** | 10-20 s |
+| `POST /load` on Reddit | **10.5 s**, 19.5 KB clean text | not supported |
+
+Caveats:
+- First-ever challenge took **153.7 s** while the Camoufox browser downloaded. Do not abort.
+- Idle RSS **170 MB** (2 processes) vs FlareSolverr's 52 MB; no warm browser is kept between requests.
+- **DDoS-Guard is not implemented** - `challenge.py` only handles Cloudflare interstitial and
+  Turnstile. The "DDoS-Guard" claim is just stealth browsing.
+- **Turnstile is unverified** - demo pages returned no provable token (it is an input property,
+  not HTML text) and no click appeared in the log.
+
+The MCP entry is the same `mcp-flaresolverr` wrapper with `FLARESOLVERR_URL=http://127.0.0.1:8192`,
+so the agent sees `tools["byparr"].flare_get` next to the FlareSolverr tools.
 ## FlareSolverr — install without Docker
 
 The project ships a Windows binary in its releases:
@@ -113,12 +138,13 @@ text; do not dump 1 MB into context.
 1. `donsetch` `web_fetch` — fastest, works on most sites including Google and Reddit.
 2. `scrapling extract fetch "<URL>" out.txt --disable-resources` — stealth render, clean
    text, 5–8 s. The default upgrade when `donsetch` returns a shell.
-3. `flaresolverr` `flare_get` — the hammer: real Chrome, solves Cloudflare and `/sorry/`.
-4. `webfetch` — plain HTML and APIs.
-5. `stealth-browser` `spawn_browser` → `navigate` → `execute_script` for a JS-rendered page.
-6. `invisible-playwright` `browser_open` → `browser_navigate` → `browser_snapshot`
+3. `byparr` `flare_get` - fastest warm solve: Cloudflare 14.1 s, Google 11.0 s, Reddit 12.3 s; `/load` returns extracted text.
+4. `flaresolverr` `flare_get` - battle-tested fallback: Cloudflare 17 s, Google 739 KB, Reddit 1.1 MB.
+5. `webfetch` — plain HTML and APIs.
+6. `stealth-browser` `spawn_browser` → `navigate` → `execute_script` for a JS-rendered page.
+7. `invisible-playwright` `browser_open` → `browser_navigate` → `browser_snapshot`
    (see the measured limitation below before relying on it).
-7. `playwright` (the plain one) — only when no stealth engine is installed.
+8. `playwright` (the plain one) — only when no stealth engine is installed.
 
 ## Measured results — `invisible-playwright` (Tier 3)
 

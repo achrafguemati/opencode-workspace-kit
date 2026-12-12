@@ -103,7 +103,7 @@ Notes that save hours:
 ### b2. Anti-bot browsers (only when pages run fingerprint or JS challenges)
 
 `stealth-browser` and `invisible-playwright` need `uv`/`uvx`; skip them if `uvx` is not on
-PATH. `flaresolverr` is the one that actually beats Cloudflare, and it is a separate
+PATH. `byparr` and `flaresolverr` are the two that beat Cloudflare, and each is a separate
 install — a Windows binary plus a thin MCP wrapper.
 
 ```json
@@ -119,6 +119,11 @@ install — a Windows binary plus a thin MCP wrapper.
   "type": "local",
   "command": ["npx", "-y", "mcp-flaresolverr"],
   "environment": { "FLARESOLVERR_URL": "http://127.0.0.1:8191" }
+},
+"byparr": {
+  "type": "local",
+  "command": ["npx", "-y", "mcp-flaresolverr"],
+  "environment": { "FLARESOLVERR_URL": "http://127.0.0.1:8192" }
 }
 ```
 
@@ -130,12 +135,17 @@ install — a Windows binary plus a thin MCP wrapper.
   Google **5.2 s**, Reddit **8.3 s** with real titles, Cloudflare ❌ even with
   `--solve-cloudflare`. Keep it as a CLI — adding it as an MCP costs schema context for one
   command.
-- **Tier 1 — `flaresolverr` (16.4k★).** Download `flaresolverr_windows_x64.zip` from its
-  GitHub releases, extract, run `flaresolverr.exe` (listens on `127.0.0.1:8191`). Measured
-  here: Cloudflare challenge solved in **17 s** with a `cf_clearance` cookie, Google SERP
-  returned, Reddit thread list returned. It is the only local layer that does all three.
-  Output is raw HTML — extract the text, never dump 1 MB into context.
-- **Tier 2 — `stealth-browser` (3.4k★, nodriver).** Measured passing Google, Bing, DDG and
+- **Tier 1a - `byparr` (2.2k stars).** Clone `https://github.com/ThePhaseless/Byparr`, then
+  run `uv run main.py` with `HOST=127.0.0.1` and `PORT=8192`. Same `/v1` API as FlareSolverr,
+  so the same `mcp-flaresolverr` wrapper works. Measured: Cloudflare **14.1 s** warm (vs 16.8 s),
+  Google **11.0 s**, Reddit **12.3 s**. `POST /load {"urls":[...]}` returns Trafilatura text
+  instead of HTML. The first challenge ever takes ~154 s while Camoufox downloads - do not abort.
+  DDoS-Guard and Turnstile claims are unverified; `challenge.py` implements Cloudflare only.
+- **Tier 1b - `flaresolverr` (16.4k stars).** Download `flaresolverr_windows_x64.zip` from its
+  GitHub releases, extract, run `flaresolverr.exe`. Measured: Cloudflare solved in **17 s**
+  with `cf_clearance`, Google SERP, Reddit threads. It binds `0.0.0.0:8191`; Byparr binds
+  `127.0.0.1`. Output is raw HTML - extract the text, never dump 1 MB into context.
+Tier 2 — `stealth-browser` (3.4k★, nodriver).** Measured passing Google, Bing, DDG and
   Brave; failing Cloudflare's managed challenge and Reddit.
 - **Tier 3 — `invisible-playwright` (699★, stealth Firefox).** First run downloads a browser,
   so `browser_open` returns `{"opened": false, "cause": "downloading"}` until it finishes.
@@ -146,8 +156,8 @@ install — a Windows binary plus a thin MCP wrapper.
   `puppeteer-extra-plugin-stealth` (no release since 2023).
 - `stealth-browser`'s `get_page_content` saves pages over ~100 KB to a file and returns a
   path. Use `execute_script` to extract just the text you need.
-- Autostart for FlareSolverr without admin: a startup-folder shortcut to `wscript.exe`
-  running a `.vbs` with `sh.Run """...\flaresolverr.exe""", 0, False`.
+- Autostart for both solvers without admin: a startup-folder shortcut to `wscript.exe`
+  running a `.vbs` with `sh.Run """...\flaresolverr.exe""", 0, False` (Byparr uses `uv.exe run main.py` with `HOST`/`PORT` set in the process environment).
   `schtasks /SC ONLOGON` fails with "Access is denied" on a non-elevated account.
 
 ### b3. Search-engine routing (only if the user needs a specific engine)

@@ -168,3 +168,19 @@ Measured end to end:
 | EICAR test file | Defender blocked the read, exit 2, never released | - |
 
 `-RequireSigned` was verified: an unsigned download exits 1 and stays in quarantine.
+## Byparr: faster FlareSolverr alternative (2026-12-12)
+
+`ThePhaseless/Byparr` 2,184*, GPL-3, Python 3.14. Local clone at
+`C:\Users\achra\tools\byparr`, server on `127.0.0.1:8192`, API-compatible with FlareSolverr
+(`POST /v1`) with an extra `POST /load` that returns Trafilatura text.
+
+| Target | Byparr | FlareSolverr |
+|---|---|---|
+| Cloudflare challenge (warm) | 14.1 s | 16.8 s |
+| Google SERP | 11.0 s | ~17 s |
+| Reddit `/r/opencodeCLI` | 12.3 s | 10-20 s |
+| Cloudflare through MCP `byparr.flare_get` | 13.6 s, status 200, 7 cookies | - |
+
+First-ever challenge: 153.7 s while the browser downloaded. Idle RSS 170 MB vs 52 MB.
+DDoS-Guard and Turnstile claims are unverified: `challenge.py` has no DDoS-Guard logic and
+the Turnstile demos produced no provable token.
