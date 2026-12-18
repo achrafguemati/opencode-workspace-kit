@@ -184,3 +184,57 @@ Measured end to end:
 First-ever challenge: 153.7 s while the browser downloaded. Idle RSS 170 MB vs 52 MB.
 DDoS-Guard and Turnstile claims are unverified: `challenge.py` has no DDoS-Guard logic and
 the Turnstile demos produced no provable token.
+
+## 2026-12-18: Parallel MCP, context-mode, DeepSeek ceiling
+
+Environment on this pass: Node v24.24.0, OpenCode v2.4.5. Upgrades since the 2026-12-12
+pass: Node 24.14.0 → 24.24.0, OpenCode 2.1.4 → 2.4.5, superpowers v7.0.2 → v7.1.0
+(`c14dfd8a72ba3d699c471ed18d28d8a6ddc66bba`), opencode-notifier 1.3.3 → 1.4.0,
+opencode-mem pinned 3.0.5, `context-mode` 2.2.21 added.
+
+### Search / web research
+
+- `parallel` remote MCP (`https://mcp.parallel.ai/mcp`) added **keyless**. Measured
+  `web_search`: **1.1 s** for one query, live results (26.5 KB excerpt payload). The
+  global `AGENTS.md` order is now `parallel.web_search` → `donsetch` → `exa` → built-in
+  `websearch`; `web_fetch` only for specific URLs or when excerpts are thin.
+- `microsoft-learn` (`https://learn.microsoft.com/api/mcp`) and `grep-app`
+  (`https://mcp.grep.app`) added keyless: official MS/.NET docs and GitHub code examples
+  without a PAT.
+- `zhafron-search` (`npx -y @zhafron/mcp-web-search@1.3.0`) kept as DuckDuckGo fallback
+  (its query arg is `q`).
+- `context-mode` 2.2.21 installed: intercepts tool output over ~4 KB into
+  `~/.context-mode/projects/<hash>/context.db` (SQLite tables `sources`, `chunks`,
+  `line_units`) and advertises `ctx_*` tools after restart. Before the restart only the
+  harness-side `Cut, N B` interception is active; stored outputs remain readable from the
+  DB. A 4 KB cut is only a display cap — the full output is in SQLite.
+- Per-server `timeout: { startup, catalog }` is accepted in `mcp.servers` (120000/60000
+  for npx entries, 180000/60000 for donsetch and uvx entries).
+
+### DeepSeek V4.1 Flash 1214 Free
+
+- Catalog: 200,000 context / 32,000 output. Config override:
+  `limit.context = 1048576`, `limit.input = 1048576`, `output = 32000`;
+  compaction `auto: true, keep 15000, buffer 25%`; body `temperature: 0.2`.
+- Measured accepted prompts up to **364,019** total tokens (`tokens.input +
+  tokens.cache.read`; cache.read ≈ 15,872–16,000). Gateway rejection sits between ~364K
+  and ~368.5K: `j312k` (~368.5K) and `e325k` (~383K) were rejected, then the client
+  auto-compacted and retried successfully (exit 0). Log line:
+  `WARN provider rejected the request as too long; compacting kind=context-overflow`.
+  Lowering output to 4096 did not move the cap. Free models only work through the
+  OpenCode client (raw HTTP returns `429 FreeUsageLimitError`).
+- Conclusion: the `limit` override only changes the client's compaction threshold.
+  The gateway enforces the ~368K ceiling server-side, so a client patch or GitHub fork
+  cannot raise the free model to 1M. Full probe data and alternatives in
+  [docs/DEEPSEEK.md](DEEPSEEK.md).
+- Free 1M alternatives verified in the live `models.dev` catalog: `opencode/hy4-flash-free`
+  (1,048,576 context — live reply OK), `opencode/nemotron-3.5-super-vl-free` (1M),
+  `opencode/muse-ember-1.1-free` (1M), `opencode/subq-savant-1.4-free` (4M). OpenRouter's
+  live catalog has 13 `:free` IDs, 6 of them ≥1M (e.g. `z-ai/glm-5.3:free`), capped at
+  20 req/min · 50 req/day unless the account bought ≥$10 of credits.
+
+### Memory plugin on CPU-only Windows
+
+`opencode-mem` timed out after 60 s in its embedding subprocess. Pinning
+`embeddingModel: Xenova/all-MiniLM-L6-v2` (384 dimensions), raising the timeout to 300 s
+and deleting the stale 5.3 GB model cache fixed it; native memory tools load on restart.

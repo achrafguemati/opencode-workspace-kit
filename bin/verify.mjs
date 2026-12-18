@@ -85,6 +85,11 @@ function tidy(text) {
   return (text || '').replace(/\r?\n\s*\r?\n/g, '\n').replace(/\s+$/gm, '').trimEnd();
 }
 
+head('Instructions');
+const agentsPath = path.join(path.dirname(CONFIG), 'AGENTS.md');
+if (fs.existsSync(agentsPath)) ok(`AGENTS.md present (${agentsPath})`);
+else warn('no AGENTS.md — node bin/setup.mjs installs the bundled rules template');
+
 head('MCP servers');
 const mcp = sh('opencode', ['mcp', 'list']);
 console.log(tidy(mcp.stdout).replace(/^/gm, '       ') || '       (no output)');
@@ -109,7 +114,7 @@ for (const dir of SKILL_DIRS) {
 head('Search readiness');
 const cfg = fs.existsSync(CONFIG) ? JSON.parse(fs.readFileSync(CONFIG, 'utf8').replace(/^\uFEFF/, '')) : {};
 const servers = Object.keys(cfg.mcp?.servers || {});
-for (const need of ['donsetch', 'exa', 'context7']) {
+for (const need of ['parallel', 'donsetch', 'exa', 'context7']) {
   if (servers.includes(need)) ok(`${need} configured`);
   else warn(`${need} not configured — web research will be weaker`);
 }

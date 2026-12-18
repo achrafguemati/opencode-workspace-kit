@@ -8,7 +8,8 @@
  *   3. installs package plugins through `opencode plugin add`
  *   4. merges MCP servers into config (never touching your providers/models)
  *   5. installs bundled skills into ~/.config/opencode/skills
- *   6. prints verification commands and runs them
+ *   6. installs bundled AGENTS.md when none exists (never overwrites)
+ *   7. prints verification commands and runs them
  *
  * It never reads, prints or rewrites your API keys.
  *
@@ -18,6 +19,7 @@
  *   node bin/setup.mjs --no-plugins    skip plugins
  *   node bin/setup.mjs --no-mcp        skip MCP servers
  *   node bin/setup.mjs --no-skills     skip skills
+ *   node bin/setup.mjs --no-agents     skip AGENTS.md
  *   node bin/setup.mjs --force         overwrite existing MCP entries
  */
 
@@ -32,6 +34,8 @@ const HOME = os.homedir();
 const CONFIG_DIR = process.env.OPENCODE_CONFIG_DIR || path.join(HOME, '.config', 'opencode');
 const CONFIG = path.join(CONFIG_DIR, 'opencode.json');
 const SKILLS_DIR = path.join(CONFIG_DIR, 'skills');
+const AGENTS_TEMPLATE = path.join(ROOT, 'templates', 'AGENTS.md');
+const AGENTS_DEST = path.join(CONFIG_DIR, 'AGENTS.md');
 
 const args = new Set(process.argv.slice(2));
 const DRY = args.has('--dry-run');
@@ -39,6 +43,7 @@ const FORCE = args.has('--force');
 const DO_PLUGINS = !args.has('--no-plugins');
 const DO_MCP = !args.has('--no-mcp');
 const DO_SKILLS = !args.has('--no-skills');
+const DO_AGENTS = !args.has('--no-agents');
 
 const C = {
   reset: '\x1b[0m', dim: '\x1b[2m', bold: '\x1b[1m',
@@ -57,26 +62,36 @@ const head = (m) => console.log(`\n${C.bold}${m}${C.reset}`);
 const PLUGINS = [
   { spec: '@upstash/context7-opencode', label: 'context7' },
   { spec: '@tarquinen/opencode-dcp', label: 'opencode-dcp' },
-  { spec: 'opencode-mem', label: 'opencode-mem' },
+  { spec: 'opencode-mem@3.0.5', label: 'opencode-mem' },
   { spec: '@mohak34/opencode-notifier', label: 'opencode-notifier' },
   {
-    spec: 'superpowers@git+https://github.com/obra/superpowers.git#v7.0.2',
+    spec: 'superpowers@git+https://github.com/obra/superpowers.git#v7.1.0',
     label: 'superpowers',
     optional: true,
     note: 'injects a large instruction block into every session',
+  },
+  {
+    spec: 'context-mode',
+    label: 'context-mode',
+    note: 'intercepts large tool output; native ctx_* tools load after restart',
   },
 ];
 
 const MCP = {
   context7: { type: 'remote', url: 'https://mcp.context7.com/mcp' },
   exa: { type: 'remote', url: 'https://mcp.exa.ai/mcp' },
+  parallel: { type: 'remote', url: 'https://mcp.parallel.ai/mcp' },
+  'microsoft-learn': { type: 'remote', url: 'https://learn.microsoft.com/api/mcp' },
+  'grep-app': { type: 'remote', url: 'https://mcp.grep.app' },
   playwright: {
     type: 'local',
-    command: ['npx', '-y', '@playwright/mcp@latest', '--headless'],
+    command: ['npx', '-y', '@playwright/mcp@0.0.87', '--headless'],
+    timeout: { startup: 120000, catalog: 60000 },
   },
   donsetch: {
     type: 'local',
     command: ['npx', '-y', 'donsetch@5.7.10', 'mcp', '--stdio'],
+    timeout: { startup: 180000, catalog: 60000 },
   },
   'open-websearch': {
     type: 'local',
@@ -85,6 +100,12 @@ const MCP = {
       DEFAULT_SEARCH_ENGINE: 'duckduckgo',
       ALLOWED_SEARCH_ENGINES: 'duckduckgo',
     },
+    timeout: { startup: 120000, catalog: 60000 },
+  },
+  'zhafron-search': {
+    type: 'local',
+    command: ['npx', '-y', '@zhafron/mcp-web-search@1.3.0'],
+    timeout: { startup: 120000, catalog: 60000 },
   },
   // Anti-bot tier. Both need `uv`; setup skips them when uvx is absent.
   'stealth-browser': {
@@ -92,12 +113,22 @@ const MCP = {
     command: ['uvx', '--from', 'browserstealthmcp', 'stealth-browser-mcp'],
     needs: 'uvx',
     harness: 'nodriver/CDP — passes Google, Bing, DDG, Brave; 101 tools',
+    timeout: { startup: 180000, catalog: 60000 },
   },
   'invisible-playwright': {
     type: 'local',
     command: ['uvx', 'invisible-playwright-mcp'],
     needs: 'uvx',
     harness: 'stealth Firefox — first run downloads a browser',
+    timeout: { startup: 180000, catalog: 60000 },
+  },
+  // Thin MCP wrapper; works once a Byparr server listens on 127.0.0.1:8192.
+  byparr: {
+    type: 'local',
+    command: ['npx', '-y', 'mcp-flaresolverr'],
+    environment: { FLARESOLVERR_URL: 'http://127.0.0.1:8192' },
+    harness: 'FlareSolverr-compatible API on 8192',
+    timeout: { startup: 120000, catalog: 60000 },
   },
 };
 
@@ -270,8 +301,27 @@ function installSkills() {
   info('more skills: node bin/sync-skills.mjs');
 }
 
+function installAgents() {
+  head('6. Instructions');
+  if (!fs.existsSync(AGENTS_TEMPLATE)) {
+    warn('no bundled templates/AGENTS.md');
+    return;
+  }
+  if (fs.existsSync(AGENTS_DEST)) {
+    info(`${AGENTS_DEST} already exists, kept as-is`);
+    return;
+  }
+  if (DRY) {
+    info(`would copy templates/AGENTS.md -> ${AGENTS_DEST}`);
+    return;
+  }
+  fs.mkdirSync(CONFIG_DIR, { recursive: true });
+  fs.copyFileSync(AGENTS_TEMPLATE, AGENTS_DEST);
+  ok(`AGENTS.md -> ${AGENTS_DEST}`);
+}
+
 function verify() {
-  head('6. Verify');
+  head('7. Verify');
   if (DRY) {
     info('skipped in dry-run');
     return;
@@ -295,10 +345,12 @@ backupConfig();
 if (DO_PLUGINS) installPlugins();
 if (DO_MCP) mergeMcp();
 if (DO_SKILLS) installSkills();
+if (DO_AGENTS) installAgents();
 
 verify();
 
 head('Done');
-console.log(`Restart OpenCode to load new MCP servers and skills.
+console.log(`Restart OpenCode to load new MCP servers, plugins and skills.
 Web search sanity check: ask "search for opencode plugins and open a reddit thread".
+DeepSeek tuning + free 1M-context notes: docs/DEEPSEEK.md
 Docs: docs/EVIDENCE.md · Prompt for another AI: AI-PROMPT.md`);

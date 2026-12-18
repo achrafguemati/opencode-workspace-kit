@@ -36,9 +36,10 @@ A config backup is written before anything changes. Rollback is one `copy` away.
 
 | Layer | Installed |
 |---|---|
-| **MCP** | `context7` (library docs) · `exa` (hosted search + fetch) · `playwright` (headless browser) · `donsetch` (keyless search + fetch, reads Google and Reddit) · `open-websearch` (DuckDuckGo) · `stealth-browser` + `invisible-playwright` (anti-bot browsers, need `uv`) · `flaresolverr` (Cloudflare/`/sorry/` solver) |
-| **Plugins** | `context7` · `opencode-dcp` (context pruning) · `opencode-mem` (persistent memory) · `opencode-notifier` (desktop notifications) · `superpowers` (15 process skills) |
+| **MCP** | `context7` (library docs) · `exa` (hosted search + fetch) · `parallel` (keyless hosted search + extract, ~1.1 s) · `microsoft-learn` (official MS/.NET docs) · `grep-app` (GitHub code examples) · `playwright` (headless browser) · `donsetch` (keyless search + fetch, reads Google and Reddit) · `open-websearch` (DuckDuckGo) · `zhafron-search` (DDG fallback) · `stealth-browser` + `invisible-playwright` (anti-bot browsers, need `uv`) · `byparr` (Cloudflare/`/sorry/` via FlareSolverr-compatible API on 8192) · `flaresolverr` (manual Cloudflare/`/sorry/` solver) |
+| **Plugins** | `context7` · `opencode-dcp` (context pruning) · `opencode-mem` (persistent memory) · `opencode-notifier` (desktop notifications) · `superpowers` v7.1.0 (15 process skills) · `context-mode` (intercepts large tool output, native `ctx_*` tools after restart) |
 | **Skills** | `resilient-web-research` (bundled) + 25 curated third-party skills via `bin/sync-skills.mjs` |
+| **Rules** | `templates/AGENTS.md` installed as `~/.config/opencode/AGENTS.md` when none exists |
 
 Nothing here requires an API key. Optional keys (Tavily, Exa, Firecrawl, a GitHub PAT)
 upgrade specific layers — see [docs/EVIDENCE.md](docs/EVIDENCE.md).
@@ -65,6 +66,31 @@ the six rejected candidates: [docs/ANTI-BOT.md](docs/ANTI-BOT.md).
 `setup.mjs` installs the two `uvx` browsers automatically; FlareSolverr is manual because it
 is a 360 MB binary that has to run as a local service, and Scrapling is one `uv tool install`, and Byparr is a `git clone` + `uv run` documented in [docs/ANTI-BOT.md](docs/ANTI-BOT.md).
 
+## Search order (updated 2026-12-18)
+
+`parallel` (`https://mcp.parallel.ai/mcp`) is a keyless remote MCP: `web_search` returned
+live results in **1.1 s** on this machine. It is now the first layer in
+[templates/AGENTS.md](templates/AGENTS.md):
+
+`parallel.web_search` → `donsetch` → `exa` → built-in `websearch`
+
+Use `web_fetch` only for specific URLs or when the excerpts are thin. `microsoft-learn`
+answers Microsoft/.NET API questions from official docs, and `grep-app` searches GitHub
+code examples (both keyless, no PAT). The donsetch table below remains the measured
+keyless reference for Google/Reddit edge cases.
+
+## DeepSeek V4.1 Flash 1214 Free tuning and free 1M models
+
+The free `opencode/deepseek-v4.1-flash-free` model ships with a 200K catalog window.
+`opencode.template.json` overrides its limits (`context` and `input` 1,048,576, output
+32,000) and sets `temperature: 0.2`; with auto-compaction (`keep 15000`, `buffer 25%`)
+the tested usable window is **~365K tokens**. The gateway still rejects anything above
+~368K server-side, so a client patch or GitHub fork cannot make this route 1M — the
+client just auto-compacts and retries. For a true free 1M window use OpenCode's
+`opencode/hy4-flash-free` (verified live) or another free 1M model; see
+[docs/DEEPSEEK.md](docs/DEEPSEEK.md) for the measurement table, OpenRouter `:free`
+options and external DeepSeek providers.
+
 ## Why `donsetch` leads the search ladder
 
 Measured on 2026-12-08 from a normal residential Windows machine:
@@ -84,14 +110,16 @@ IP-level block.** Only services with their own egress fix this.
 ## Contents
 
 ```
-bin/setup.mjs          idempotent installer (config backup, plugin add, MCP merge, skills)
+bin/setup.mjs          idempotent installer (config backup, plugin add, MCP merge, skills, AGENTS.md)
 bin/sync-skills.mjs    shallow-clone + copy curated third-party skills
 bin/verify.mjs         read-only health report; non-zero exit on hard failures
 skills/                bundled skills
 AI-PROMPT.md           the paste-into-an-AI prompt that reproduces this setup
 docs/EVIDENCE.md       tier tables, measured failures, versions
+docs/DEEPSEEK.md       DeepSeek tuning, measured ~365K free ceiling, free 1M options
 docs/ANTI-BOT.md       stealth-browser tier list and what each engine actually passes
 opencode.template.json sanitized config skeleton (no keys, ever)
+templates/AGENTS.md    global working rules (installed when no AGENTS.md exists)
 ```
 
 ## The prompt
@@ -119,6 +147,9 @@ Details and the harness trap (one camofox session dies after ~5 tabs) are in
   context cost in this kit. Remove it if you're on a small-context model.
 - `opencode-dcp` and quantised GLM/Kimi models have a reported bad interaction. Disable
   DCP with a `-` prefix on its `plugins` entry if output degrades.
+- `context-mode` intercepts tool output over ~4 KB and stores the full text in a local
+  SQLite DB (`~/.context-mode/projects/<hash>/context.db`); its `ctx_*` tools only load
+  after a restart, so read the DB directly until then.
 - `firecrawl` is deliberately **not** installed: without a key it connects and then fails
   every call.
 - Skills installed by `npx skills` are reported as "untracked" and `skills update -g`

@@ -49,9 +49,10 @@ Install in this order. Everything below was tested on Windows 11 + Node 24 in De
 ```
 opencode plugin add @upstash/context7-opencode
 opencode plugin add @tarquinen/opencode-dcp        # dynamic context pruning
-opencode plugin add opencode-mem                    # persistent memory (local Turso, no cloud)
-opencode plugin add @mohak34/opencode-notifier      # desktop notification when a turn ends
-opencode plugin add "superpowers@git+https://github.com/obra/superpowers.git#v7.0.2"
+opencode plugin add opencode-mem@3.0.5             # persistent memory (local Turso, no cloud)
+opencode plugin add @mohak34/opencode-notifier     # desktop notification when a turn ends
+opencode plugin add "superpowers@git+https://github.com/obra/superpowers.git#v7.1.0"
+opencode plugin add context-mode                   # intercepts large tool output; ctx_* tools after restart
 ```
 
 - **`superpowers` is not the npm package of that name** — that one is an unrelated 2022
@@ -61,8 +62,13 @@ opencode plugin add "superpowers@git+https://github.com/obra/superpowers.git#v7.
   *every* session, and it stacks badly with `opencode-dcp`. If a free/quantised model
   (GLM, Kimi) starts behaving worse, disable DCP by prefixing its entry with `-`.
 - If `plugin add` fails for a git spec on Windows, fall back to
-  `git clone --depth 1 --branch v7.0.2 https://github.com/obra/superpowers.git <dir>` and
+  `git clone --depth 1 --branch v7.1.0 https://github.com/obra/superpowers.git <dir>` and
   add the **directory** path to `plugins`.
+- `context-mode` intercepts tool output over ~4 KB and stores the full text in
+  `~/.context-mode/projects/<hash>/context.db` (SQLite; tables `sources`, `chunks`,
+  `line_units`). Its native `ctx_search`/`ctx_execute` tools only appear after a restart;
+  before that the harness shows `Cut, N B. Call ctx_search({...})` and the stored copy is
+  already in that DB.
 
 ### b. MCP servers (merge into `mcp.servers`, preserving existing entries)
 
@@ -70,13 +76,18 @@ opencode plugin add "superpowers@git+https://github.com/obra/superpowers.git#v7.
 {
   "context7": { "type": "remote", "url": "https://mcp.context7.com/mcp" },
   "exa":      { "type": "remote", "url": "https://mcp.exa.ai/mcp" },
+  "parallel": { "type": "remote", "url": "https://mcp.parallel.ai/mcp" },
+  "microsoft-learn": { "type": "remote", "url": "https://learn.microsoft.com/api/mcp" },
+  "grep-app": { "type": "remote", "url": "https://mcp.grep.app" },
   "playwright": {
     "type": "local",
-    "command": ["npx", "-y", "@playwright/mcp@latest", "--headless"]
+    "command": ["npx", "-y", "@playwright/mcp@0.0.87", "--headless"],
+    "timeout": { "startup": 120000, "catalog": 60000 }
   },
   "donsetch": {
     "type": "local",
-    "command": ["npx", "-y", "donsetch@5.7.10", "mcp", "--stdio"]
+    "command": ["npx", "-y", "donsetch@5.7.10", "mcp", "--stdio"],
+    "timeout": { "startup": 180000, "catalog": 60000 }
   },
   "open-websearch": {
     "type": "local",
@@ -84,7 +95,13 @@ opencode plugin add "superpowers@git+https://github.com/obra/superpowers.git#v7.
     "environment": {
       "DEFAULT_SEARCH_ENGINE": "duckduckgo",
       "ALLOWED_SEARCH_ENGINES": "duckduckgo"
-    }
+    },
+    "timeout": { "startup": 120000, "catalog": 60000 }
+  },
+  "zhafron-search": {
+    "type": "local",
+    "command": ["npx", "-y", "@zhafron/mcp-web-search@1.3.0"],
+    "timeout": { "startup": 120000, "catalog": 60000 }
   }
 }
 ```
@@ -92,6 +109,15 @@ opencode plugin add "superpowers@git+https://github.com/obra/superpowers.git#v7.
 Also set `"websearch": { "provider": "random" }` at the top level.
 
 Notes that save hours:
+- **Web research order (2026-12-18):** `parallel.web_search` → `donsetch` → `exa` →
+  built-in `websearch`. `parallel` is a keyless hosted remote MCP (measured 1.1 s for one
+  query, own egress). Call `web_fetch` only for specific URLs or when excerpts are thin.
+  `microsoft-learn` answers Microsoft/.NET API questions from official docs; `grep-app`
+  searches GitHub code examples without a PAT. `zhafron-search` is a DuckDuckGo fallback
+  (its query arg is `q`). `parallel` signatures: `web_search({ objective, search_queries? })`,
+  `web_fetch({ urls[], objective })`.
+- **Per-server timeouts:** `"timeout": { "startup": 120000, "catalog": 60000 }` (180000
+  startup for `donsetch` and uvx tools) avoids false startup failures on cold npx caches.
 - `donsetch` **requires the `mcp --stdio` arguments**. Without them the server exits
   with code 0 and OpenCode reports `failed: MCP server process exited with code 0`.
 - `exa`'s `web_search_exa` requires **both** `query` and `objective`. Omitting either
@@ -109,21 +135,25 @@ install — a Windows binary plus a thin MCP wrapper.
 ```json
 "stealth-browser": {
   "type": "local",
-  "command": ["uvx", "--from", "browserstealthmcp", "stealth-browser-mcp"]
+  "command": ["uvx", "--from", "browserstealthmcp", "stealth-browser-mcp"],
+  "timeout": { "startup": 180000, "catalog": 60000 }
 },
 "invisible-playwright": {
   "type": "local",
-  "command": ["uvx", "invisible-playwright-mcp"]
+  "command": ["uvx", "invisible-playwright-mcp"],
+  "timeout": { "startup": 180000, "catalog": 60000 }
 },
 "flaresolverr": {
   "type": "local",
   "command": ["npx", "-y", "mcp-flaresolverr"],
-  "environment": { "FLARESOLVERR_URL": "http://127.0.0.1:8191" }
+  "environment": { "FLARESOLVERR_URL": "http://127.0.0.1:8191" },
+  "timeout": { "startup": 120000, "catalog": 60000 }
 },
 "byparr": {
   "type": "local",
   "command": ["npx", "-y", "mcp-flaresolverr"],
-  "environment": { "FLARESOLVERR_URL": "http://127.0.0.1:8192" }
+  "environment": { "FLARESOLVERR_URL": "http://127.0.0.1:8192" },
+  "timeout": { "startup": 120000, "catalog": 60000 }
 }
 ```
 
@@ -218,6 +248,47 @@ Install `resilient-web-research` from this repo (`skills/resilient-web-research/
 It encodes the measured fallback ladder so the agent stops retrying layers that are
 known to fail on the machine.
 
+### e. DeepSeek tuning, global AGENTS.md and free 1M context (2026-12-18)
+
+Copy `templates/AGENTS.md` to `~/.config/opencode/AGENTS.md` **only when it does not
+exist** (never overwrite user rules; `setup.mjs --no-agents` skips this). It encodes the
+research order above, context discipline for `context-mode`, reliability rules and
+code-change rules.
+
+If the machine uses the free `opencode/deepseek-v4.1-flash-free` model, add this block:
+
+```jsonc
+"compaction": { "auto": true, "keep": { "tokens": 15000 }, "buffer": "25%" },
+"providers": {
+  "opencode": {
+    "models": {
+      "deepseek-v4.1-flash-free": {
+        "limit": { "context": 1048576, "input": 1048576, "output": 32000 },
+        "body": { "temperature": 0.2 }
+      }
+    }
+  }
+}
+```
+
+- Catalog says 200,000 context / 32,000 output. Measured real free window is **~365K**
+  tokens (highest accepted 364,019; gateway rejects ~368K, then the client auto-compacts
+  and retries with exit 0). Log line: `WARN provider rejected the request as too long;
+  compacting kind=context-overflow`.
+- Set **both** `limit.context` and `limit.input` — each `limit` field replaces only
+  itself; leaving `input` unset lets the catalog input limit cap the window anyway.
+- A GitHub fork or client patch **cannot** raise the free model to 1M — the
+  `opencode.ai/inference` gateway enforces the cap server-side. A client change only
+  shifts when the client compacts or refuses.
+- For true free 1M context use another `$0` OpenCode model: `opencode/hy4-flash-free`
+  (1,048,576 ctx, verified reply), `opencode/nemotron-3.5-super-vl-free` (1M),
+  `opencode/muse-ember-1.1-free` (1M), `opencode/subq-savant-1.4-free` (4M). External
+  free DeepSeek V4.1 Flash 1214 routes exist but have strict keys/limits; paid OpenCode
+  Go ($10/mo) unlocks 1M DeepSeek variants. Full measurements: `docs/DEEPSEEK.md`.
+- `opencode-mem` on CPU-only Windows: if embeddings time out at 60 s, set
+  `embeddingModel` to `Xenova/all-MiniLM-L6-v2` (384 dims), raise the timeout to 300 s,
+  and delete the stale ~5.3 GB cache before restarting.
+
 ## What NOT to install, and why
 
 | Tool | Reason |
@@ -247,14 +318,16 @@ known to fail on the machine.
    has non-uniform indentation that breaks naive find-and-replace, and a failed splice
    can corrupt the file. Keep the backup until verification passes.
 5. Install skills (section c). Verify each has `SKILL.md`.
-6. Restart OpenCode, then run the verification below.
+6. Copy `templates/AGENTS.md` to `~/.config/opencode/AGENTS.md` only when missing. Apply
+   DeepSeek tuning (section e) only if the free DeepSeek model is used.
+7. Restart OpenCode, then run the verification below.
 
 ## Verification — all of these must pass
 
 ```powershell
-opencode mcp list        # every server "connected", none "failed"
-opencode plugin list     # every package listed with a version
-node bin/verify.mjs      # config schema, skills, search readiness
+opencode mcp list        # every server "connected", none "failed" (incl. parallel, microsoft-learn, grep-app)
+opencode plugin list     # every package listed with a version (incl. context-mode, superpowers 7.1.0)
+node bin/verify.mjs      # config schema, AGENTS.md, skills, search readiness (parallel+donsetch+exa+context7)
 ```
 
 Then prove the two things the workspace exists for, with real calls:

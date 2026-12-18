@@ -21,7 +21,10 @@ jobs:
           for f in bin/*.mjs; do node --check "$f"; done
 
       - name: Validate template config
-        run: node -e "const c=require('./opencode.template.json'); const s=c.mcp.servers; if(!s.donsetch) throw new Error('missing donsetch'); for (const [k,v] of Object.entries(s)) { if ('enabled' in v) throw new Error(k+' uses invalid enabled flag'); if (v.type==='local' && !Array.isArray(v.command)) throw new Error(k+' needs string[] command'); } console.log('template ok:', Object.keys(s).join(', '));"
+        run: node -e "const c=require('./opencode.template.json'); const s=c.mcp.servers; for (const need of ['context7','exa','parallel','microsoft-learn','grep-app','playwright','donsetch','open-websearch','zhafron-search']) if(!s[need]) throw new Error('missing '+need); for (const [k,v] of Object.entries(s)) { if ('enabled' in v) throw new Error(k+' uses invalid enabled flag'); if (v.type==='local' && !Array.isArray(v.command)) throw new Error(k+' needs string[] command'); } const p=c.plugins||[]; if(!p.some(x=>typeof x==='string'&&(x==='context-mode'||x.startsWith('context-mode@')))) throw new Error('missing context-mode plugin'); if(!p.some(x=>String(x).includes('opencode-mem@3.0.5'))) throw new Error('opencode-mem must be pinned'); const ds=c.providers&&c.providers.opencode&&c.providers.opencode.models&&c.providers.opencode.models['deepseek-v4.1-flash-free']; if(!ds||!ds.limit||!ds.limit.context||!ds.limit.input) throw new Error('deepseek limit needs context and input'); console.log('template ok:', Object.keys(s).join(', '));"
+
+      - name: Bundled AGENTS.md exists
+        run: test -f templates/AGENTS.md && grep -q "Parallel" templates/AGENTS.md
 
       - name: Skill manifest is readable
         run: node bin/sync-skills.mjs --list | tee /dev/stderr | grep -q "last30days"
