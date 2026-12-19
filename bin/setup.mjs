@@ -111,6 +111,7 @@ const MCP = {
   'stealth-browser': {
     type: 'local',
     command: ['uvx', '--from', 'browserstealthmcp', 'stealth-browser-mcp'],
+    protocol: 'legacy', // OpenCode 2.6.x auto probe (server/discover, 2026-07-28) crashes Python MCP servers pinned to mcp<2
     needs: 'uvx',
     harness: 'nodriver/CDP — passes Google, Bing, DDG, Brave; 101 tools',
     timeout: { startup: 180000, catalog: 60000 },
@@ -118,6 +119,7 @@ const MCP = {
   'invisible-playwright': {
     type: 'local',
     command: ['uvx', 'invisible-playwright-mcp'],
+    protocol: 'legacy',
     needs: 'uvx',
     harness: 'stealth Firefox — first run downloads a browser',
     timeout: { startup: 180000, catalog: 60000 },

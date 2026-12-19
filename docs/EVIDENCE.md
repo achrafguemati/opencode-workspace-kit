@@ -312,3 +312,30 @@ Re-checked every installed skill against upstream on 2026-12-19:
 - `node bin/verify.mjs`: exit 0, all hard checks passed, 13/13 MCP servers connected
   (open-websearch and zhafron-search showed pending briefly right after the server
   restart, then connected).
+
+### Toolchain refresh (2026-12-19)
+
+Probed npm, PyPI and GitHub; the three remaining out-of-date components were upgraded:
+
+| Component | Before | After | How |
+|---|---|---|---|
+| OpenCode CLI (`@opencode/cli`) | 2.1.4 | **2.6.4** | `npm install -g @opencode/cli@latest`; npm skipped the postinstall script per allow-scripts policy, binary works: `opencode --version` = `opencode v2.6.4` |
+| `uv` / `uvx` | 0.12.18 | **0.14.0** | `uv self update`; first attempt failed with `uvx.exe` locked by OpenCode's uvx MCP children, killed them, then it succeeded. `uvx --version` = 0.14.0 |
+| `browser-use` | 0.13.10 | **1.0.12** | `uv tool upgrade browser-use`; `browser-use --version` = `browser-use 1.0.12 (browser-harness 0.1.16)`; executables now `browser-use`, `browser-use-tui`, `browseruse` (old `browser`/`bu` aliases removed) |
+
+`scrapling` stayed 0.5.4, `uv tool list` shows both tools.
+
+**MCP regression and fix:** after the upgrade `opencode mcp list` showed
+`invisible-playwright` and `stealth-browser` failing with a pydantic `literal_error` on
+`input_value='server/discover'`. Root cause: OpenCode 2.6.x's default `auto` MCP protocol
+probes the 2026-07-28 revision via `server/discover`; `invisible-playwright-mcp` 0.74.0
+pins `mcp<2` (resolves 1.30.0) and `browserstealthmcp` 0.3.4 pins `mcp==1.30.0` /
+`fastmcp==2.11.2`, while PyPI `mcp` latest is 2.4.0. Fix: per-server
+`"protocol": "legacy"` (schema enum `legacy | auto | 2026-07-28`) in the live config
+(`C:\Users\achra\.config\opencode\opencode.json`), `opencode.template.json`,
+`bin/setup.mjs` and `AI-PROMPT.md`; CI now checks the template entry. After the patch:
+`opencode mcp list` -> **13 connected, 0 failed, 0 pending**; `node bin/verify.mjs` ->
+exit 0, all hard checks passed (`providers=11 commands=13 plugins=7 mcp=13`). Defender
+CustomScan of `C:\Users\achra\AppData\Local\hermes\bin`: clean. Note: the running OpenCode
+server keeps its loaded bundle (2.6.3) until the next app restart; the global CLI on disk
+is 2.6.4.

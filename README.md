@@ -127,10 +127,17 @@ Every npm package is pinned to an exact version in `opencode.template.json` and
 | `superpowers` | v7.1.0 (git tag) |
 | `camofox-browser` / FlareSolverr / Byparr | 2.5.0 / 3.5.2 / 3.1.1 |
 | `scrapling` CLI | 0.5.4 |
+| `browser-use` (`uv tool`) | 1.0.12 |
+| `uv` / `uvx` | 0.14.0 (standalone) |
+| OpenCode CLI (`@opencode/cli`) | 2.6.4 (global npm; restart required) |
 
 The `uvx` MCPs (`stealth-browser`, `invisible-playwright`) resolve PyPI latest on each run.
-`donsetch` 5.7.15 and `@playwright/mcp` 0.0.88 were measured on 2026-12-19: cold donsetch
-search returned real results; see [docs/EVIDENCE.md](docs/EVIDENCE.md).
+Both carry `"protocol": "legacy"` in `opencode.template.json` and `bin/setup.mjs`: OpenCode
+2.6.x's default `auto` protocol probes the 2026-07-28 revision with `server/discover`, which
+crashes Python MCP servers pinned to `mcp<2` (pydantic `literal_error`). `donsetch` 5.7.15
+and `@playwright/mcp` 0.0.88 were measured on 2026-12-19: cold donsetch search returned real
+results; see [docs/EVIDENCE.md](docs/EVIDENCE.md).
+
 ## Contents
 
 ```

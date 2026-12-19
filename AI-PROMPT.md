@@ -136,11 +136,13 @@ install — a Windows binary plus a thin MCP wrapper.
 "stealth-browser": {
   "type": "local",
   "command": ["uvx", "--from", "browserstealthmcp", "stealth-browser-mcp"],
+  "protocol": "legacy",
   "timeout": { "startup": 180000, "catalog": 60000 }
 },
 "invisible-playwright": {
   "type": "local",
   "command": ["uvx", "invisible-playwright-mcp"],
+  "protocol": "legacy",
   "timeout": { "startup": 180000, "catalog": 60000 }
 },
 "flaresolverr": {
@@ -157,6 +159,7 @@ install — a Windows binary plus a thin MCP wrapper.
 }
 ```
 
+- **OpenCode 2.6.x MCP protocol note:** the client's default `auto` handshake probes the 2026-07-28 revision with `server/discover`; Python `uvx` MCP servers pinned to `mcp<2` crash on it with a pydantic `literal_error`. Both entries above set `"protocol": "legacy"` (schema enum `legacy | auto | 2026-07-28`) to force the classic initialize handshake. Keep it on any Python MCP server.
 - **Tier 0a - `camofox-browser` (12.7k*star*):** `npm i -g camofox-browser`, then `camofox open "<URL>" --format json` and `camofox get-text`. Server on port 9377. Measured Google 3.9 s, Reddit 4.1 s, Cloudflare FAIL. First run needs `npm run browser:install` in the package dir.
 - **Tier 0 — `scrapling` (109k★), a CLI not an MCP.** `uv tool install "scrapling[all]"` then
   `scrapling install` once. Core-only installs are broken (`ModuleNotFoundError: click`).

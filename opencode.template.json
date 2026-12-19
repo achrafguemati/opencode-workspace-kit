@@ -79,6 +79,7 @@
       "stealth-browser": {
         "type": "local",
         "command": ["uvx", "--from", "browserstealthmcp", "stealth-browser-mcp"],
+        "protocol": "legacy",
         "timeout": {
           "startup": 180000,
           "catalog": 60000
