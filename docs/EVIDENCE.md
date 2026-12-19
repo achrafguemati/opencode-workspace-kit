@@ -266,3 +266,25 @@ Smoke tests: `npx -y donsetch@5.7.15 search "opencode plugins" --max-results 3` 
 real results (34.66 s cold: first run downloads the checksum-verified win32-x64 binary).
 Byparr restarted on 8192 via `start-hidden.vbs` and `/docs` answered 200 within 2 s;
 camofox-browser restarted on 9377 and reported version 2.5.0.
+
+### Live workspace sync (2026-12-19)
+
+Applied the v1.10.0/v1.11.0 config to `~/.config/opencode/opencode.json` (backup kept as
+`opencode.json.bak-before-v1.11.0`) and installed `templates/AGENTS.md` to
+`~/.config/opencode/AGENTS.md` (no previous file existed). Live `node bin/verify.mjs`:
+13/13 MCP servers connected, context-mode 2.2.22 loaded, all hard checks passed.
+Config: 7 plugins, 13 MCP servers, 11 providers, `compaction` (auto, keep 15,000, buffer 25%)
+and the `opencode/deepseek-v4.1-flash-free` override in the existing `provider` key (kept
+singular because the local `auto-sync-models.js` plugin reads `cfg.provider`; the v2 schema
+now marks `provider`/`plugin` deprecated in favour of `providers`/`plugins`).
+
+Measured MCP tool calls on this machine (2026-12-19):
+
+| Tool | Query | Time | Result |
+|---|---|---|---|
+| `parallel.web_search` | donsetch latest npm version | 0.86 s | 18,813 bytes, real results |
+| `microsoft-learn.microsoft_docs_search` | HttpClient GetFromJsonAsync | 0.72 s | 33,113 bytes |
+| `grep-app.searchGitHub` | `opencode plugin add` | 0.71 s | 8,293 bytes |
+| `zhafron-search.search_web` | "donsetch npm package" | 1.67 s | 0 items (DDG tried, empty) |
+| `zhafron-search.search_web` | "OpenCode AI coding agent" | 1.07 s | results returned (Bing) |
+| `zhafron-search.fetch_url` | https://example.com | 0.24 s | markdown text |
