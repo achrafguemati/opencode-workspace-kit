@@ -87,7 +87,7 @@ const SOURCES = [
   },
   {
     repo: 'mvanhorn/last30days-skill',
-    entries: [['.', 'last30days']],
+    entries: [['skills/last30days', 'last30days']],
   },
 ];
 

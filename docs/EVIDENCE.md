@@ -288,3 +288,27 @@ Measured MCP tool calls on this machine (2026-12-19):
 | `zhafron-search.search_web` | "donsetch npm package" | 1.67 s | 0 items (DDG tried, empty) |
 | `zhafron-search.search_web` | "OpenCode AI coding agent" | 1.07 s | results returned (Bing) |
 | `zhafron-search.fetch_url` | https://example.com | 0.24 s | markdown text |
+
+### Skill refresh (2026-12-19)
+
+Re-checked every installed skill against upstream on 2026-12-19:
+
+- `npx skills@1.11.0 update -g -y` updated 8 of 19 locked skills in `~/.agents/skills`
+  (code-review, improve-codebase-architecture, tdd, find-skills, typography-audit,
+  ui-design, ui-verification, vercel-react-best-practices) and the OpenCode server
+  restarted during the run, matching the known `skills update -g` bug above.
+- The remaining skills were synced with plain git clones (same method as
+  `bin/sync-skills.mjs`): composition-patterns, react-view-transitions and
+  vercel-optimize had upstream's `AGENTS.md` -> `REFERENCE.md` rename plus SKILL/README
+  updates; last30days went **4.9.0 -> 5.0.1** (214 files, +scripts/lib/captions.py et al);
+  ui-ux-pro-max went **31 -> 90 files** (upstream 2026-12-18, 18,653 B SKILL.md).
+- `bin/sync-skills.mjs --list` coverage check: last30days upstream moved from repo root
+  to `skills/last30days/SKILL.md`, so the manifest entry was fixed from `.` to
+  `skills/last30days`. A full sync to a temp dir (`OPENCODE_SKILLS_DIR`) installed 24/24
+  other skills; all 25 `.agents/skills` matched upstream main after copying upstream's
+  vercel-react-best-practices `metadata.json`.
+- Defender `Start-MpScan -ScanType CustomScan` on `.agents/skills`, `.opencode/skills`
+  and `.config/opencode/skills`: 0 threats, realtime protection on.
+- `node bin/verify.mjs`: exit 0, all hard checks passed, 13/13 MCP servers connected
+  (open-websearch and zhafron-search showed pending briefly right after the server
+  restart, then connected).
