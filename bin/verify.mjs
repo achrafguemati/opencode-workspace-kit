@@ -13,7 +13,44 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const HOME = os.homedir();
 const CONFIG_DIR = process.env.OPENCODE_CONFIG_DIR || path.join(HOME, '.config', 'opencode');
-const CONFIG = path.join(CONFIG_DIR, 'opencode.json');
+/** Strip JSONC comments and trailing commas outside strings. */
+function stripJsonc(text) {
+  let out = '';
+  let inString = false;
+  let escape = false;
+  let lineComment = false;
+  let blockComment = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    const next = text[i + 1];
+    if (lineComment) {
+      if (ch === '\n') { lineComment = false; out += ch; }
+      continue;
+    }
+    if (blockComment) {
+      if (ch === '*' && next === '/') { blockComment = false; i++; }
+      continue;
+    }
+    if (inString) {
+      out += ch;
+      if (escape) escape = false;
+      else if (ch === '\\') escape = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') { inString = true; out += ch; continue; }
+    if (ch === '/' && next === '/') { lineComment = true; i++; continue; }
+    if (ch === '/' && next === '*') { blockComment = true; i++; continue; }
+    out += ch;
+  }
+  return out.replace(/,(\s*[}\]])/g, '$1');
+}
+const CONFIG = ['opencode.jsonc', 'opencode.json']
+  .map((n) => path.join(CONFIG_DIR, n))
+  .find((p) => fs.existsSync(p)) || path.join(CONFIG_DIR, 'opencode.jsonc');
+function readJsonc(file) {
+  return JSON.parse(stripJsonc(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')));
+}
 const SKILL_DIRS = [
   path.join(HOME, '.config', 'opencode', 'skills'),
   path.join(HOME, '.agents', 'skills'),
@@ -57,7 +94,7 @@ if (!fs.existsSync(CONFIG)) {
 } else {
   try {
     const cfgRaw = fs.readFileSync(CONFIG, 'utf8').replace(/^\uFEFF/, '');
-    const cfg = JSON.parse(cfgRaw);
+    const cfg = readJsonc(CONFIG);
     ok(`${CONFIG} (${Buffer.byteLength(cfgRaw)} bytes)`);
 
     const providers = Object.keys(cfg.provider || cfg.providers || {}).length;
@@ -114,14 +151,15 @@ const bundledIds = fs.existsSync(bundledPlugins)
 if (!bundledIds.length) warn('no bundled desktop plugins found in repo');
 for (const id of bundledIds) {
   const userCopy = path.join(CONFIG_DIR, 'plugins', id, 'init.js');
-  if (fs.existsSync(userCopy)) ok(`${id} installed (User tier: ${userCopy})`);
-  else warn(`${id} not installed (User tier) — node bin/setup.mjs copies it`);
   if (desktopAppDir) {
     const overrideRoot = path.join(desktopAppDir, 'plugins-override');
     if (fs.existsSync(path.join(overrideRoot, id, 'init.js'))) ok(`${id} installed (Override tier, privileged: ${overrideRoot})`);
     else warn(`${id} has no Override copy in ${overrideRoot} — composer + falls back to Settings > Providers instead of the Integrations dialog`);
+    if (fs.existsSync(userCopy)) warn(`${id} also present in User tier (${userCopy}) — redundant and loaded by the CLI/server on every workspace`);
   } else {
-    warn(`OpenCode Desktop config dir not found — ${id} runs at User tier only (Settings > Providers fallback)`);
+    if (fs.existsSync(userCopy)) ok(`${id} installed (User tier fallback: ${userCopy})`);
+    else warn(`${id} not installed — node bin/setup.mjs copies it (User tier fallback, opens Settings > Providers)`);
+    warn('OpenCode Desktop config dir not found — Override tier unavailable');
   }
 }
 
@@ -138,7 +176,7 @@ for (const dir of SKILL_DIRS) {
 }
 
 head('Search readiness');
-const cfg = fs.existsSync(CONFIG) ? JSON.parse(fs.readFileSync(CONFIG, 'utf8').replace(/^\uFEFF/, '')) : {};
+const cfg = fs.existsSync(CONFIG) ? readJsonc(CONFIG) : {};
 const servers = Object.keys(cfg.mcp?.servers || {});
 for (const need of ['parallel', 'donsetch', 'exa', 'context7']) {
   if (servers.includes(need)) ok(`${need} configured`);

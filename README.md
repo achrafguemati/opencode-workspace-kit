@@ -54,18 +54,48 @@ local Desktop window plugin, `plugins/connect-integration` (v1.0.0, plugin contr
 
 - **Composer toolbar `+`** and **`Ctrl+Alt+C`** open the Integrations dialog; `Esc` closes
   it. There is no titlebar button.
-- `node bin/setup.mjs` copies the plugin to `~/.config/opencode/plugins/connect-integration`
-  (**User tier**). A User-tier plugin is denied the `provider.connect` command by
-  OpenCode's plugin host and falls back to **Settings → Providers**.
 - When OpenCode Desktop's app config directory exists (`%APPDATA%\rune-opencode.stable`
-  on Windows; macOS/Linux candidates are only used if they already exist), setup also
-  copies it to `plugins-override/connect-integration` (**Override tier**). Override is a
-  privileged tier, so the same controls open the real **Integrations** dialog.
+  on Windows; macOS/Linux candidates are only used if they already exist), `node bin/setup.mjs`
+  copies the plugin to `plugins-override/connect-integration` (**Override tier**) only.
+  Override is a privileged tier, so the controls open the real **Integrations** dialog.
+- `~/.config/opencode/plugins/connect-integration` (**User tier**) is only written as a
+  fallback when the Desktop config dir is missing. A User-tier window plugin is also
+  auto-loaded by the CLI/server on every workspace (171 server-role loads in one day's
+  log), and it is denied the `provider.connect` command, falling back to
+  **Settings → Providers**. Do not copy it to the User tier when Override is available.
 - Desktop shows a one-time **Enable plugin "Connect Integration"?** prompt (full host
   access). Approve it, then restart Desktop. Editing any plugin file changes its hash and
   re-triggers the prompt; saving the plugin at User tier only needs trust on the Override copy.
-- To remove it, delete both `connect-integration` folders. `node bin/setup.mjs --no-plugins`
+- To remove it, delete the `connect-integration` folders. `node bin/setup.mjs --no-plugins`
   skips plugin installation (package + Desktop plugins).
+
+## When sending hangs or the app lags
+
+Symptom: the composer shows **Sending… → Still sending… → Checking delivery · server didn't
+answer in time** and never returns the send button. `opencode.log` shows the same loop:
+every ~25s `POST /api/session/<id>/prompt` ends with `http.status=499` after `http.span≈15000`
+(client 15s timeout), then `GET /api/session/<id>/message/<msg>` returns `404` (message was
+never saved), then it retries. The loop lives in the Desktop renderer and survives closing
+the tab; it clears only with a full restart.
+
+What causes it and how to recover:
+
+- **Server restart/reload mid-turn** (config edit, `opencode reload`, plugin update, install)
+  leaves the in-flight message unconfirmed. Do not edit config or reload while a turn is
+  running. If it already happened, fully quit Desktop — kill both `opencode-desktop` **and**
+  the background `opencode-cli` (`Stop-Process -Name opencode-desktop,opencode-cli -Force`),
+  then reopen from the Start Menu. A new message or new session sends normally afterwards.
+- **Every open workspace spawns the full global MCP set.** With 11 servers (6 local via
+  `npx`/`uvx`) and several workspaces open, logs fill with `mcp reconnect failed … Request
+  timed out` and `http.span` values in the hundreds of seconds. Keep only the MCP servers
+  you actually need globally, move heavy/local ones to project-level config, and close
+  workspaces you are not using.
+- **Long sessions on the free DeepSeek route** (`deepseek-v4.1-flash-free`) pause once for
+  compaction after ~365–368K tokens (`provider rejected the request as too long; compacting`).
+  That is normal; the gateway never grants a true 1M window (see `docs/DEEPSEEK.md`).
+- **`node bin/setup.mjs`** now parses `opencode.jsonc` comments, fills missing DeepSeek
+  `limit`/`temperature` tuning from `opencode.template.json` (`--no-models` skips it), and
+  installs the Desktop plugin at the Override tier only when available.
 
 ## When a page fights back
 
@@ -106,7 +136,8 @@ keyless reference for Google/Reddit edge cases.
 
 The free `opencode/deepseek-v4.1-flash-free` model ships with a 200K catalog window.
 `opencode.template.json` overrides its limits (`context` and `input` 1,048,576, output
-32,000) and sets `temperature: 0.2`; with auto-compaction (`keep 15000`, `buffer 25%`)
+32,000) and sets `temperature: 0.2`; `node bin/setup.mjs` applies these under **4b. Model
+tuning** (and adds them back if they were removed, unless `--no-models`). With auto-compaction (`keep 15000`, `buffer 25%`)
 the tested usable window is **~365K tokens**. The gateway still rejects anything above
 ~368K server-side, so a client patch or GitHub fork cannot make this route 1M — the
 client just auto-compacts and retries. For a true free 1M window use OpenCode's

@@ -70,12 +70,14 @@ opencode plugin add context-mode@2.2.22                   # intercepts large too
   before that the harness shows `Cut, N B. Call ctx_search({...})` and the stored copy is
   already in that DB.
 - **Bundled Desktop plugin (optional, OpenCode Desktop 1.1.1):** copy
-  `plugins/connect-integration` to `~/.config/opencode/plugins/connect-integration`
-  (User tier) and, if the Desktop app config dir exists (`%APPDATA%\rune-opencode.stable`
-  on Windows), to `plugins-override/connect-integration` (Override tier, privileged).
-  The composer `+` and `Ctrl+Alt+C` open the real **Integrations** dialog; User tier alone
-  is denied `provider.connect` and falls back to Settings → Providers. Approve Desktop's
-  "Enable plugin" trust prompt (full host access), then restart Desktop.
+  `plugins/connect-integration` to `plugins-override/connect-integration` (Override tier,
+  privileged) when the Desktop app config dir exists (`%APPDATA%\rune-opencode.stable`
+  on Windows). Only fall back to `~/.config/opencode/plugins/connect-integration`
+  (User tier) when that config dir is missing: the User tier is also auto-loaded by the
+  CLI/server on every workspace, and it is denied `provider.connect` (Settings → Providers
+  fallback). The composer `+` and `Ctrl+Alt+C` open the real **Integrations** dialog from
+  the Override tier. Approve Desktop's "Enable plugin" trust prompt (full host access),
+  then restart Desktop.
 
 ### b. MCP servers (merge into `mcp.servers`, preserving existing entries)
 

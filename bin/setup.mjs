@@ -4,11 +4,15 @@
  *
  * What it does
  *   1. checks Node / OpenCode / git
- *   2. backs up ~/.config/opencode/opencode.json
+ *   2. backs up ~/.config/opencode/opencode.jsonc (or opencode.json)
  *   3. installs package plugins through `opencode plugin add`
- *   3b. copies bundled Desktop plugins to ~/.config/opencode/plugins (User tier)
- *      and, when the Desktop app config dir exists, plugins-override (Override tier)
- *   4. merges MCP servers into config (never touching your providers/models)
+ *   3b. copies bundled Desktop plugins to plugins-override (Override tier) when the
+ *      Desktop app config dir exists; otherwise to ~/.config/opencode/plugins (User tier).
+ *      The User tier is auto-loaded by the CLI/server on every workspace, so a
+ *      Desktop-only window plugin belongs in the Override tier only.
+ *   4. merges MCP servers into config
+ *   4b. fills in the DeepSeek limit/temperature tuning from opencode.template.json
+ *       (only missing keys; existing user values are kept)
  *   5. installs bundled skills into ~/.config/opencode/skills
  *   6. installs bundled AGENTS.md when none exists (never overwrites)
  *   7. prints verification commands and runs them
@@ -20,6 +24,7 @@
  *   node bin/setup.mjs --dry-run       show the plan, change nothing
  *   node bin/setup.mjs --no-plugins    skip plugins (packages + bundled Desktop)
  *   node bin/setup.mjs --no-mcp        skip MCP servers
+ *   node bin/setup.mjs --no-models     skip model tuning (DeepSeek limit/temperature)
  *   node bin/setup.mjs --no-skills     skip skills
  *   node bin/setup.mjs --no-agents     skip AGENTS.md
  *   node bin/setup.mjs --force         overwrite existing MCP entries
@@ -34,17 +39,65 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const HOME = os.homedir();
 const CONFIG_DIR = process.env.OPENCODE_CONFIG_DIR || path.join(HOME, '.config', 'opencode');
-const CONFIG = path.join(CONFIG_DIR, 'opencode.json');
+
+/**
+ * Strip JSONC comments and trailing commas outside strings so a commented
+ * `opencode.jsonc` can be read and merged without failing JSON.parse.
+ */
+function stripJsonc(text) {
+  let out = '';
+  let inString = false;
+  let escape = false;
+  let lineComment = false;
+  let blockComment = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    const next = text[i + 1];
+    if (lineComment) {
+      if (ch === '\n') { lineComment = false; out += ch; }
+      continue;
+    }
+    if (blockComment) {
+      if (ch === '*' && next === '/') { blockComment = false; i++; }
+      continue;
+    }
+    if (inString) {
+      out += ch;
+      if (escape) escape = false;
+      else if (ch === '\\') escape = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') { inString = true; out += ch; continue; }
+    if (ch === '/' && next === '/') { lineComment = true; i++; continue; }
+    if (ch === '/' && next === '*') { blockComment = true; i++; continue; }
+    out += ch;
+  }
+  return out.replace(/,(\s*[}\]])/g, '$1');
+}
+
+/** Prefer an existing opencode.jsonc, then opencode.json; default to .jsonc. */
+function resolveConfigPath() {
+  for (const name of ['opencode.jsonc', 'opencode.json']) {
+    const candidate = path.join(CONFIG_DIR, name);
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  return path.join(CONFIG_DIR, 'opencode.jsonc');
+}
+
+const CONFIG = resolveConfigPath();
 const SKILLS_DIR = path.join(CONFIG_DIR, 'skills');
 const AGENTS_TEMPLATE = path.join(ROOT, 'templates', 'AGENTS.md');
 const AGENTS_DEST = path.join(CONFIG_DIR, 'AGENTS.md');
 const BUNDLED_PLUGINS_DIR = path.join(ROOT, 'plugins');
+const TEMPLATE = path.join(ROOT, 'opencode.template.json');
 
 const args = new Set(process.argv.slice(2));
 const DRY = args.has('--dry-run');
 const FORCE = args.has('--force');
 const DO_PLUGINS = !args.has('--no-plugins');
 const DO_MCP = !args.has('--no-mcp');
+const DO_MODELS = !args.has('--no-models');
 const DO_SKILLS = !args.has('--no-skills');
 const DO_AGENTS = !args.has('--no-agents');
 
@@ -186,7 +239,7 @@ function readConfig() {
   if (!fs.existsSync(CONFIG)) return { cfg: {}, existed: false };
   const raw = fs.readFileSync(CONFIG, 'utf8').replace(/^\uFEFF/, '');
   try {
-    return { cfg: JSON.parse(raw), existed: true };
+    return { cfg: JSON.parse(stripJsonc(raw)), existed: true };
   } catch (e) {
     bad(`existing config is not valid JSON: ${CONFIG}`);
     console.error(e.message);
@@ -271,25 +324,31 @@ function installBundledPlugins() {
   const overrideRoot = appDir ? path.join(appDir, 'plugins-override') : null;
   for (const id of ids) {
     const from = path.join(BUNDLED_PLUGINS_DIR, id);
+    if (overrideRoot) {
+      // Bundled plugins are Desktop window plugins. The User tier is also
+      // auto-loaded by the CLI/server on every workspace, so when the
+      // privileged Override tier exists we install there only.
+      const overrideDest = path.join(overrideRoot, id);
+      if (DRY) {
+        info(`would copy ${id} -> ${overrideDest} (Override tier only)`);
+      } else {
+        fs.mkdirSync(overrideRoot, { recursive: true });
+        fs.cpSync(from, overrideDest, { recursive: true, force: true });
+        ok(`${id} -> ${overrideDest} (Override tier, privileged: opens the Integrations dialog)`);
+      }
+      const staleUserCopy = path.join(userRoot, id);
+      if (!DRY && fs.existsSync(staleUserCopy)) {
+        warn(`${staleUserCopy} (User tier) is redundant — the CLI/server also loads it on every workspace; remove it if you do not need the Settings > Providers fallback`);
+      }
+      continue;
+    }
     const userDest = path.join(userRoot, id);
     if (DRY) {
-      info(`would copy ${id} -> ${userDest}`);
+      info(`would copy ${id} -> ${userDest} (User tier fallback — Desktop config dir not found)`);
     } else {
       fs.mkdirSync(userRoot, { recursive: true });
       fs.cpSync(from, userDest, { recursive: true, force: true });
-      ok(`${id} -> ${userDest} (User tier; fallback opens Settings > Providers)`);
-    }
-    if (!overrideRoot) {
-      info(`OpenCode Desktop config dir not found — Override copy skipped (${id} runs at User tier only)`);
-      continue;
-    }
-    const overrideDest = path.join(overrideRoot, id);
-    if (DRY) {
-      info(`would copy ${id} -> ${overrideDest}`);
-    } else {
-      fs.mkdirSync(overrideRoot, { recursive: true });
-      fs.cpSync(from, overrideDest, { recursive: true, force: true });
-      ok(`${id} -> ${overrideDest} (Override tier, privileged: opens the Integrations dialog)`);
+      ok(`${id} -> ${userDest} (User tier fallback; opens Settings > Providers)`);
     }
   }
   if (!DRY && overrideRoot) {
@@ -346,6 +405,62 @@ function mergeMcp() {
   JSON.parse(text);
   writeConfig(cfg);
   ok(`${CONFIG} written (${Buffer.byteLength(text)} bytes)`);
+}
+
+function mergeModelTuning() {
+  head('4b. Model tuning');
+  if (!fs.existsSync(TEMPLATE)) {
+    warn(`no template at ${TEMPLATE}`);
+    return;
+  }
+  const tpl = JSON.parse(stripJsonc(fs.readFileSync(TEMPLATE, 'utf8').replace(/^\uFEFF/, '')));
+  const models = tpl?.providers?.opencode?.models || {};
+  if (!Object.keys(models).length) {
+    info('no model tuning in template');
+    return;
+  }
+  const { cfg } = readConfig();
+  cfg.providers = cfg.providers || {};
+  cfg.providers.opencode = cfg.providers.opencode || {};
+  cfg.providers.opencode.models = cfg.providers.opencode.models || {};
+
+  // Fill only missing keys so user overrides survive re-runs.
+  function fill(target, defaults) {
+    let added = false;
+    for (const [key, value] of Object.entries(defaults)) {
+      if (value && typeof value === 'object' && !Array.isArray(value)) {
+        if (!target[key] || typeof target[key] !== 'object') { target[key] = {}; added = true; }
+        if (fill(target[key], value)) added = true;
+      } else if (!(key in target)) {
+        target[key] = value;
+        added = true;
+      }
+    }
+    return added;
+  }
+
+  let changed = false;
+  for (const [id, tuning] of Object.entries(models)) {
+    const current = cfg.providers.opencode.models[id] || {};
+    const before = JSON.stringify(current);
+    fill(current, tuning);
+    cfg.providers.opencode.models[id] = current;
+    if (JSON.stringify(current) !== before) {
+      changed = true;
+      const limit = current.limit || {};
+      ok(`${id} -> limit context=${limit.context ?? '-'} input=${limit.input ?? '-'} output=${limit.output ?? '-'}${current.body?.temperature !== undefined ? ` temperature=${current.body.temperature}` : ''}`);
+    } else {
+      info(`${id} already tuned, kept as-is`);
+    }
+  }
+
+  if (!changed) return;
+  if (DRY) {
+    info('would write config');
+    return;
+  }
+  writeConfig(cfg);
+  ok(`${CONFIG} written (model tuning)`);
 }
 
 function installSkills() {
@@ -414,6 +529,7 @@ backupConfig();
 if (DO_PLUGINS) installPlugins();
 if (DO_PLUGINS) installBundledPlugins();
 if (DO_MCP) mergeMcp();
+if (DO_MODELS) mergeModelTuning();
 if (DO_SKILLS) installSkills();
 if (DO_AGENTS) installAgents();
 
