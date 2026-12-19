@@ -60,10 +60,10 @@ const head = (m) => console.log(`\n${C.bold}${m}${C.reset}`);
  * ------------------------------------------------------------------ */
 
 const PLUGINS = [
-  { spec: '@upstash/context7-opencode', label: 'context7' },
-  { spec: '@tarquinen/opencode-dcp', label: 'opencode-dcp' },
-  { spec: 'opencode-mem@3.0.5', label: 'opencode-mem' },
-  { spec: '@mohak34/opencode-notifier', label: 'opencode-notifier' },
+  { spec: '@upstash/context7-opencode@0.2.2', label: 'context7' },
+  { spec: '@tarquinen/opencode-dcp@3.2.2', label: 'opencode-dcp' },
+  { spec: 'opencode-mem@3.1.1', label: 'opencode-mem' },
+  { spec: '@mohak34/opencode-notifier@1.4.0', label: 'opencode-notifier' },
   {
     spec: 'superpowers@git+https://github.com/obra/superpowers.git#v7.1.0',
     label: 'superpowers',
@@ -71,7 +71,7 @@ const PLUGINS = [
     note: 'injects a large instruction block into every session',
   },
   {
-    spec: 'context-mode',
+    spec: 'context-mode@2.2.22',
     label: 'context-mode',
     note: 'intercepts large tool output; native ctx_* tools load after restart',
   },
@@ -85,12 +85,12 @@ const MCP = {
   'grep-app': { type: 'remote', url: 'https://mcp.grep.app' },
   playwright: {
     type: 'local',
-    command: ['npx', '-y', '@playwright/mcp@0.0.87', '--headless'],
+    command: ['npx', '-y', '@playwright/mcp@0.0.88', '--headless'],
     timeout: { startup: 120000, catalog: 60000 },
   },
   donsetch: {
     type: 'local',
-    command: ['npx', '-y', 'donsetch@5.7.10', 'mcp', '--stdio'],
+    command: ['npx', '-y', 'donsetch@5.7.15', 'mcp', '--stdio'],
     timeout: { startup: 180000, catalog: 60000 },
   },
   'open-websearch': {

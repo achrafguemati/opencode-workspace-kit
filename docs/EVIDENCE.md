@@ -238,3 +238,31 @@ opencode-mem pinned 3.0.5, `context-mode` 2.2.21 added.
 `opencode-mem` timed out after 60 s in its embedding subprocess. Pinning
 `embeddingModel: Xenova/all-MiniLM-L6-v2` (384 dimensions), raising the timeout to 300 s
 and deleting the stale 5.3 GB model cache fixed it; native memory tools load on restart.
+
+## Dependency refresh (2026-12-19)
+
+Registry latest re-checked on 2026-12-19 and pinned exactly in `opencode.template.json`
+and `bin/setup.mjs`:
+
+| Package | Before | After |
+|---|---|---|
+| donsetch | 5.7.10 | **5.7.15** |
+| @playwright/mcp | 0.0.87 | **0.0.88** |
+| opencode-mem | 3.0.5 | **3.1.1** |
+| @upstash/context7-opencode | unpinned | **0.2.2** |
+| @tarquinen/opencode-dcp | unpinned | **3.2.2** |
+| @mohak34/opencode-notifier | unpinned | **1.4.0** |
+| context-mode | unpinned | **2.2.22** |
+| superpowers | v7.1.0 | v7.1.0 (latest) |
+| open-websearch | 2.2.0 | 2.2.0 (latest) |
+| @zhafron/mcp-web-search | 1.3.0 | 1.3.0 (latest) |
+| mcp-flaresolverr | 1.0.0 | 1.0.0 (latest) |
+| camofox-browser | 2.5.0 | 2.5.0 (latest) |
+| FlareSolverr | 3.5.2 | 3.5.2 (latest) |
+| Byparr | 3.1.1 | pulled 711 commits to `8958265` (2026-12-18) |
+| scrapling CLI | 0.5.3 | **0.5.4** (`uv tool upgrade scrapling`) |
+
+Smoke tests: `npx -y donsetch@5.7.15 search "opencode plugins" --max-results 3` -> exit 0,
+real results (34.66 s cold: first run downloads the checksum-verified win32-x64 binary).
+Byparr restarted on 8192 via `start-hidden.vbs` and `/docs` answered 200 within 2 s;
+camofox-browser restarted on 9377 and reported version 2.5.0.
