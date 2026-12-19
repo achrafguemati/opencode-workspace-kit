@@ -38,11 +38,34 @@ A config backup is written before anything changes. Rollback is one `copy` away.
 |---|---|
 | **MCP** | `context7` (library docs) · `exa` (hosted search + fetch) · `parallel` (keyless hosted search + extract, ~1.1 s) · `microsoft-learn` (official MS/.NET docs) · `grep-app` (GitHub code examples) · `playwright` (headless browser) · `donsetch` (keyless search + fetch, reads Google and Reddit) · `open-websearch` (DuckDuckGo) · `zhafron-search` (DDG fallback) · `stealth-browser` + `invisible-playwright` (anti-bot browsers, need `uv`) · `byparr` (Cloudflare/`/sorry/` via FlareSolverr-compatible API on 8192) · `flaresolverr` (manual Cloudflare/`/sorry/` solver) |
 | **Plugins** | `context7` · `opencode-dcp` (context pruning) · `opencode-mem` (persistent memory) · `opencode-notifier` (desktop notifications) · `superpowers` v7.1.0 (15 process skills) · `context-mode` (intercepts large tool output, native `ctx_*` tools after restart) |
+| **Desktop plugin** | `connect-integration` (bundled, v1.0.0): composer toolbar `+` and `Ctrl+Alt+C` open the real **Integrations** connect dialog in OpenCode Desktop |
 | **Skills** | `resilient-web-research` (bundled) + 25 curated third-party skills via `bin/sync-skills.mjs` |
 | **Rules** | `templates/AGENTS.md` installed as `~/.config/opencode/AGENTS.md` when none exists |
 
 Nothing here requires an API key. Optional keys (Tavily, Exa, Firecrawl, a GitHub PAT)
 upgrade specific layers — see [docs/EVIDENCE.md](docs/EVIDENCE.md).
+
+## OpenCode Desktop: Connect Integration plugin
+
+OpenCode Desktop 1.1.1 shows a compiled model-presets popover with no Connect/Manage
+button whenever a paid provider is connected. The center **Integrations** dialog
+("Connect services so OpenCode can use them.") still exists, so this kit bundles a small
+local Desktop window plugin, `plugins/connect-integration` (v1.0.0, plugin contract 1.22):
+
+- **Composer toolbar `+`** and **`Ctrl+Alt+C`** open the Integrations dialog; `Esc` closes
+  it. There is no titlebar button.
+- `node bin/setup.mjs` copies the plugin to `~/.config/opencode/plugins/connect-integration`
+  (**User tier**). A User-tier plugin is denied the `provider.connect` command by
+  OpenCode's plugin host and falls back to **Settings → Providers**.
+- When OpenCode Desktop's app config directory exists (`%APPDATA%\rune-opencode.stable`
+  on Windows; macOS/Linux candidates are only used if they already exist), setup also
+  copies it to `plugins-override/connect-integration` (**Override tier**). Override is a
+  privileged tier, so the same controls open the real **Integrations** dialog.
+- Desktop shows a one-time **Enable plugin "Connect Integration"?** prompt (full host
+  access). Approve it, then restart Desktop. Editing any plugin file changes its hash and
+  re-triggers the prompt; saving the plugin at User tier only needs trust on the Override copy.
+- To remove it, delete both `connect-integration` folders. `node bin/setup.mjs --no-plugins`
+  skips plugin installation (package + Desktop plugins).
 
 ## When a page fights back
 
@@ -125,6 +148,7 @@ Every npm package is pinned to an exact version in `opencode.template.json` and
 | `@mohak34/opencode-notifier` | 1.4.0 |
 | `context-mode` | 2.2.22 |
 | `superpowers` | v7.1.0 (git tag) |
+| `connect-integration` (bundled Desktop plugin) | 1.0.0 (contract 1.22) |
 | `camofox-browser` / FlareSolverr / Byparr | 2.5.0 / 3.5.2 / 3.1.1 |
 | `scrapling` CLI | 0.5.4 |
 | `browser-use` (`uv tool`) | 1.0.12 |
@@ -141,9 +165,10 @@ results; see [docs/EVIDENCE.md](docs/EVIDENCE.md).
 ## Contents
 
 ```
-bin/setup.mjs          idempotent installer (config backup, plugin add, MCP merge, skills, AGENTS.md)
+bin/setup.mjs          idempotent installer (config backup, plugin add, Desktop plugin, MCP merge, skills, AGENTS.md)
 bin/sync-skills.mjs    shallow-clone + copy curated third-party skills
 bin/verify.mjs         read-only health report; non-zero exit on hard failures
+plugins/               bundled OpenCode Desktop plugin (connect-integration: composer + and Ctrl+Alt+C)
 skills/                bundled skills
 AI-PROMPT.md           the paste-into-an-AI prompt that reproduces this setup
 docs/EVIDENCE.md       tier tables, measured failures, versions
@@ -181,6 +206,9 @@ Details and the harness trap (one camofox session dies after ~5 tabs) are in
 - `context-mode` intercepts tool output over ~4 KB and stores the full text in a local
   SQLite DB (`~/.context-mode/projects/<hash>/context.db`); its `ctx_*` tools only load
   after a restart, so read the DB directly until then.
+- `connect-integration` is a Desktop window plugin: the composer `+` and `Ctrl+Alt+C` exist
+  only in OpenCode Desktop. Without the Override copy it opens Settings → Providers, and
+  the Override tier requires approving Desktop's full-host-access trust prompt.
 - `firecrawl` is deliberately **not** installed: without a key it connects and then fails
   every call.
 - Skills installed by `npx skills` are reported as "untracked" and `skills update -g`

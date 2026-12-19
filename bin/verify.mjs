@@ -8,11 +8,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const HOME = os.homedir();
-const CONFIG = process.env.OPENCODE_CONFIG_DIR
-  ? path.join(process.env.OPENCODE_CONFIG_DIR, 'opencode.json')
-  : path.join(HOME, '.config', 'opencode', 'opencode.json');
+const CONFIG_DIR = process.env.OPENCODE_CONFIG_DIR || path.join(HOME, '.config', 'opencode');
+const CONFIG = path.join(CONFIG_DIR, 'opencode.json');
 const SKILL_DIRS = [
   path.join(HOME, '.config', 'opencode', 'skills'),
   path.join(HOME, '.agents', 'skills'),
@@ -98,6 +99,31 @@ if (/✗|failed|error/i.test(mcp.stdout || '')) warn('at least one MCP server is
 head('Plugins');
 const pl = sh('opencode', ['plugin', 'list']);
 console.log(tidy(pl.stdout).replace(/^/gm, '       ') || '       (no output)');
+
+head('Desktop plugins');
+const bundledPlugins = path.join(ROOT, 'plugins');
+const desktopAppCandidates = process.platform === 'win32'
+  ? [path.join(process.env.APPDATA || path.join(HOME, 'AppData', 'Roaming'), 'rune-opencode.stable')]
+  : process.platform === 'darwin'
+    ? [path.join(HOME, 'Library', 'Application Support', 'rune-opencode.stable')]
+    : [path.join(process.env.XDG_CONFIG_HOME || path.join(HOME, '.config'), 'rune-opencode.stable')];
+const desktopAppDir = desktopAppCandidates.find((p) => fs.existsSync(p));
+const bundledIds = fs.existsSync(bundledPlugins)
+  ? fs.readdirSync(bundledPlugins).filter((n) => fs.existsSync(path.join(bundledPlugins, n, 'plugin.toml')))
+  : [];
+if (!bundledIds.length) warn('no bundled desktop plugins found in repo');
+for (const id of bundledIds) {
+  const userCopy = path.join(CONFIG_DIR, 'plugins', id, 'init.js');
+  if (fs.existsSync(userCopy)) ok(`${id} installed (User tier: ${userCopy})`);
+  else warn(`${id} not installed (User tier) — node bin/setup.mjs copies it`);
+  if (desktopAppDir) {
+    const overrideRoot = path.join(desktopAppDir, 'plugins-override');
+    if (fs.existsSync(path.join(overrideRoot, id, 'init.js'))) ok(`${id} installed (Override tier, privileged: ${overrideRoot})`);
+    else warn(`${id} has no Override copy in ${overrideRoot} — composer + falls back to Settings > Providers instead of the Integrations dialog`);
+  } else {
+    warn(`OpenCode Desktop config dir not found — ${id} runs at User tier only (Settings > Providers fallback)`);
+  }
+}
 
 head('Skills');
 for (const dir of SKILL_DIRS) {

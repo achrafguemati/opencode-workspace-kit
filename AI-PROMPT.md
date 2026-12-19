@@ -69,6 +69,13 @@ opencode plugin add context-mode@2.2.22                   # intercepts large too
   `line_units`). Its native `ctx_search`/`ctx_execute` tools only appear after a restart;
   before that the harness shows `Cut, N B. Call ctx_search({...})` and the stored copy is
   already in that DB.
+- **Bundled Desktop plugin (optional, OpenCode Desktop 1.1.1):** copy
+  `plugins/connect-integration` to `~/.config/opencode/plugins/connect-integration`
+  (User tier) and, if the Desktop app config dir exists (`%APPDATA%\rune-opencode.stable`
+  on Windows), to `plugins-override/connect-integration` (Override tier, privileged).
+  The composer `+` and `Ctrl+Alt+C` open the real **Integrations** dialog; User tier alone
+  is denied `provider.connect` and falls back to Settings → Providers. Approve Desktop's
+  "Enable plugin" trust prompt (full host access), then restart Desktop.
 
 ### b. MCP servers (merge into `mcp.servers`, preserving existing entries)
 

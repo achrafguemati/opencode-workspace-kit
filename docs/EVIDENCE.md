@@ -339,3 +339,30 @@ exit 0, all hard checks passed (`providers=11 commands=13 plugins=7 mcp=13`). De
 CustomScan of `C:\Users\achra\AppData\Local\hermes\bin`: clean. Note: the running OpenCode
 server keeps its loaded bundle (2.6.3) until the next app restart; the global CLI on disk
 is 2.6.4.
+
+## OpenCode Desktop Connect Integration plugin (2026-12-19)
+
+OpenCode Desktop 1.1.1 (with `opencode-cli` 2.6.4) shows a compiled model-presets popover
+with no Connect/Manage button whenever a paid provider is connected. A local Desktop window
+plugin (contract 1.22) restores the center **Integrations** dialog ("Connect services so
+OpenCode can use them.") through the Desktop command `provider.connect`.
+
+Bundled plugin `plugins/connect-integration` (v1.0.0): composer toolbar `+` slot at
+`composer.toolbar` (`order: 90`) and a `Ctrl+Alt+C` command binding (`mod+alt+c`). An early
+titlebar `AddTitlebarItem` button was removed after verification; the titlebar has no
+plugin item.
+
+Tier behaviour measured with UI Automation and screenshots:
+- **User tier** (`~/.config/opencode/plugins/connect-integration`): unprivileged plugins
+  are denied `Commands.Run("provider.connect")`; fallback `Layout.OpenSettings("providers")`
+  opens Settings → Providers.
+- **Override tier** (`%APPDATA%\rune-opencode.stable\plugins-override\connect-integration`):
+  privileged (`Tier::Bundled | Dev | Override`), opens the real **Integrations** dialog.
+  Desktop prompts once to enable the Override plugin ("full host access"); a file change
+  changes the hash and re-triggers the prompt. `plugins-override/` is scanned at startup;
+  per-plugin Reload does not rescan new roots. The live copy required one clean Desktop
+  restart (pid changed; `opencode-cli` service and `opencode-pty` kept running).
+- Live verification after reload + restart: titlebar connect elements = 0; composer `+`
+  click opened Integrations (`Esc` closed it); `Ctrl+Alt+C` opened Integrations (`Esc`
+  closed it). Plugin files: `init.js` 1484 B sha256 `55891BF6…`, `plugin.toml` 225 B
+  sha256 `8F348B25…`.

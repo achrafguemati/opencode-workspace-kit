@@ -1,0 +1,5 @@
+id = "connect-integration"
+name = "Connect Integration"
+version = "1.0.0"
+contract = "1.22"
+description = "Adds a + button to the composer toolbar and a Ctrl+Alt+C shortcut that open the provider/integration connect dialog."

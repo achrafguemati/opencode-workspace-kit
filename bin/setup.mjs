@@ -6,6 +6,8 @@
  *   1. checks Node / OpenCode / git
  *   2. backs up ~/.config/opencode/opencode.json
  *   3. installs package plugins through `opencode plugin add`
+ *   3b. copies bundled Desktop plugins to ~/.config/opencode/plugins (User tier)
+ *      and, when the Desktop app config dir exists, plugins-override (Override tier)
  *   4. merges MCP servers into config (never touching your providers/models)
  *   5. installs bundled skills into ~/.config/opencode/skills
  *   6. installs bundled AGENTS.md when none exists (never overwrites)
@@ -16,7 +18,7 @@
  * Usage
  *   node bin/setup.mjs                 full setup
  *   node bin/setup.mjs --dry-run       show the plan, change nothing
- *   node bin/setup.mjs --no-plugins    skip plugins
+ *   node bin/setup.mjs --no-plugins    skip plugins (packages + bundled Desktop)
  *   node bin/setup.mjs --no-mcp        skip MCP servers
  *   node bin/setup.mjs --no-skills     skip skills
  *   node bin/setup.mjs --no-agents     skip AGENTS.md
@@ -36,6 +38,7 @@ const CONFIG = path.join(CONFIG_DIR, 'opencode.json');
 const SKILLS_DIR = path.join(CONFIG_DIR, 'skills');
 const AGENTS_TEMPLATE = path.join(ROOT, 'templates', 'AGENTS.md');
 const AGENTS_DEST = path.join(CONFIG_DIR, 'AGENTS.md');
+const BUNDLED_PLUGINS_DIR = path.join(ROOT, 'plugins');
 
 const args = new Set(process.argv.slice(2));
 const DRY = args.has('--dry-run');
@@ -160,6 +163,25 @@ function hasCommand(name) {
   return res.status === 0;
 }
 
+/**
+ * OpenCode Desktop app config dir (parent of `plugins-override/`).
+ * Measured on Windows as %APPDATA%\rune-opencode.stable. On macOS/Linux only an
+ * existing directory is used, never a speculative new one.
+ */
+function desktopAppConfigDir() {
+  const candidates = [];
+  if (process.platform === 'win32') {
+    const appData = process.env.APPDATA || path.join(HOME, 'AppData', 'Roaming');
+    candidates.push(path.join(appData, 'rune-opencode.stable'));
+  } else if (process.platform === 'darwin') {
+    candidates.push(path.join(HOME, 'Library', 'Application Support', 'rune-opencode.stable'));
+  } else {
+    const xdg = process.env.XDG_CONFIG_HOME || path.join(HOME, '.config');
+    candidates.push(path.join(xdg, 'rune-opencode.stable'));
+  }
+  return candidates.find((p) => fs.existsSync(p)) || null;
+}
+
 function readConfig() {
   if (!fs.existsSync(CONFIG)) return { cfg: {}, existed: false };
   const raw = fs.readFileSync(CONFIG, 'utf8').replace(/^\uFEFF/, '');
@@ -227,6 +249,51 @@ function installPlugins() {
       warn(`${p.label} failed to install — continuing`);
       if (res.stderr) console.log(C.dim + res.stderr.trim().split('\n')[0] + C.reset);
     }
+  }
+}
+
+function installBundledPlugins() {
+  head('3b. Desktop plugins');
+  if (!fs.existsSync(BUNDLED_PLUGINS_DIR)) {
+    info('no bundled Desktop plugins');
+    return;
+  }
+  const ids = fs.readdirSync(BUNDLED_PLUGINS_DIR).filter((name) => {
+    const dir = path.join(BUNDLED_PLUGINS_DIR, name);
+    return fs.statSync(dir).isDirectory() && fs.existsSync(path.join(dir, 'plugin.toml'));
+  });
+  if (!ids.length) {
+    info('no bundled Desktop plugins');
+    return;
+  }
+  const userRoot = path.join(CONFIG_DIR, 'plugins');
+  const appDir = desktopAppConfigDir();
+  const overrideRoot = appDir ? path.join(appDir, 'plugins-override') : null;
+  for (const id of ids) {
+    const from = path.join(BUNDLED_PLUGINS_DIR, id);
+    const userDest = path.join(userRoot, id);
+    if (DRY) {
+      info(`would copy ${id} -> ${userDest}`);
+    } else {
+      fs.mkdirSync(userRoot, { recursive: true });
+      fs.cpSync(from, userDest, { recursive: true, force: true });
+      ok(`${id} -> ${userDest} (User tier; fallback opens Settings > Providers)`);
+    }
+    if (!overrideRoot) {
+      info(`OpenCode Desktop config dir not found — Override copy skipped (${id} runs at User tier only)`);
+      continue;
+    }
+    const overrideDest = path.join(overrideRoot, id);
+    if (DRY) {
+      info(`would copy ${id} -> ${overrideDest}`);
+    } else {
+      fs.mkdirSync(overrideRoot, { recursive: true });
+      fs.cpSync(from, overrideDest, { recursive: true, force: true });
+      ok(`${id} -> ${overrideDest} (Override tier, privileged: opens the Integrations dialog)`);
+    }
+  }
+  if (!DRY && overrideRoot) {
+    info('OpenCode Desktop asks once to enable an Override plugin (full host access) — approve it, then restart Desktop');
   }
 }
 
@@ -345,6 +412,7 @@ head('2. Backup');
 backupConfig();
 
 if (DO_PLUGINS) installPlugins();
+if (DO_PLUGINS) installBundledPlugins();
 if (DO_MCP) mergeMcp();
 if (DO_SKILLS) installSkills();
 if (DO_AGENTS) installAgents();
