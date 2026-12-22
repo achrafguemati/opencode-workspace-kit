@@ -88,6 +88,15 @@ const oc = sh('opencode', ['--version']);
 if (oc.status === 0) ok(`opencode ${oc.stdout.trim()}`);
 else bad('opencode not on PATH');
 
+const ab = sh('agent-browser', ['--version']);
+if (ab.status === 0) {
+  ok(ab.stdout.trim());
+  if (fs.existsSync(path.join(HOME, '.agent-browser', 'browsers'))) ok('agent-browser Chrome for Testing present');
+  else warn('agent-browser Chrome missing — run: agent-browser install');
+} else {
+  warn('agent-browser CLI not installed — node bin/setup.mjs installs it (CLI-only, no MCP)');
+}
+
 head('Config');
 if (!fs.existsSync(CONFIG)) {
   bad(`missing ${CONFIG}`);

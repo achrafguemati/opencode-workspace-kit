@@ -169,6 +169,7 @@ install — a Windows binary plus a thin MCP wrapper.
 ```
 
 - **OpenCode 2.6.x MCP protocol note:** the client's default `auto` handshake probes the 2026-07-28 revision with `server/discover`; Python `uvx` MCP servers pinned to `mcp<2` crash on it with a pydantic `literal_error`. Both entries above set `"protocol": "legacy"` (schema enum `legacy | auto | 2026-07-28`) to force the classic initialize handshake. Keep it on any Python MCP server.
+- **General browser CLI — `agent-browser` 0.45.1 (not MCP):** `npm i -g agent-browser@0.45.1`, then `agent-browser install` once (downloads Chrome for Testing, ~208 MB). Native Rust CLI over CDP with compact snapshots and `@eN` refs: `agent-browser open <url>` → `agent-browser snapshot -i` → act on refs → `agent-browser close`. Costs zero MCP tool-schema tokens (MCP mode would add ~5,335 tokens of definitions); third-party benchmark v0.43.0: ~288 output tokens / 0.28 s vs Playwright MCP ~1,550 tokens / 3.2 s on an 11-call task. Run `agent-browser skills get core` for the version-matched guide. Plain Chrome — it does not pass Google/Cloudflare; use the stealth tiers below for those. For untrusted sites add `--allowed-domains`, `--action-policy`, `--max-output`. `setup.mjs` installs it (`--no-browser` skips).
 - **Tier 0a - `camofox-browser` (12.7k*star*):** `npm i -g camofox-browser`, then `camofox open "<URL>" --format json` and `camofox get-text`. Server on port 9377. Measured Google 3.9 s, Reddit 4.1 s, Cloudflare FAIL. First run needs `npm run browser:install` in the package dir.
 - **Tier 0 — `scrapling` (109k★), a CLI not an MCP.** `uv tool install "scrapling[all]"` then
   `scrapling install` once. Core-only installs are broken (`ModuleNotFoundError: click`).
@@ -325,6 +326,7 @@ If the machine uses the free `opencode/deepseek-v4.1-flash-free` model, add this
 | `wigolo` | high stars, but returns "DDG returned 202 captcha challenge" on datacenter IPs |
 | `mcpsurfr` | ~273 downloads/month, 2 releases ever — unmaintained risk |
 | Vercel `ui-ux-pro-max-cli` | only if no local `ui-ux-pro-max` skill already exists |
+| `agent-browser mcp` | works, but adds ~5,335 tokens of tool definitions and JSON action wrappers — use the CLI instead |
 
 ## Procedure
 
@@ -342,14 +344,17 @@ If the machine uses the free `opencode/deepseek-v4.1-flash-free` model, add this
 5. Install skills (section c). Verify each has `SKILL.md`.
 6. Copy `templates/AGENTS.md` to `~/.config/opencode/AGENTS.md` only when missing. Apply
    DeepSeek tuning (section e) only if the free DeepSeek model is used.
-7. Restart OpenCode, then run the verification below.
+7. Install `agent-browser@0.45.1` globally and run `agent-browser install` (Chrome for
+   Testing); keep it as a CLI, not an MCP server. Smoke test:
+   `agent-browser open https://example.com; agent-browser snapshot -i; agent-browser close`.
+8. Restart OpenCode, then run the verification below.
 
 ## Verification — all of these must pass
 
 ```powershell
 opencode mcp list        # every server "connected", none "failed" (incl. parallel, microsoft-learn, grep-app)
 opencode plugin list     # every package listed with a version (incl. context-mode, superpowers 7.1.0)
-node bin/verify.mjs      # config schema, AGENTS.md, skills, search readiness (parallel+donsetch+exa+context7)
+node bin/verify.mjs      # config schema, agent-browser CLI, AGENTS.md, skills, search readiness (parallel+donsetch+exa+context7)
 ```
 
 Then prove the two things the workspace exists for, with real calls:

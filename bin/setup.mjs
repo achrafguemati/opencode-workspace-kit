@@ -15,6 +15,8 @@
  *       compaction model from opencode.template.json (only missing keys; existing
  *       user values are kept except the old 1M DeepSeek override, which is lowered
  *       to the safe 200k window)
+ *   4c. installs the agent-browser CLI (pinned) + Chrome for Testing so the agent
+ *       can drive pages through shell commands without MCP tool-schema overhead
  *   5. installs bundled skills into ~/.config/opencode/skills
  *   6. installs bundled AGENTS.md when none exists (never overwrites)
  *   7. prints verification commands and runs them
@@ -27,6 +29,7 @@
  *   node bin/setup.mjs --no-plugins    skip plugins (packages + bundled Desktop)
  *   node bin/setup.mjs --no-mcp        skip MCP servers
  *   node bin/setup.mjs --no-models     skip model tuning (DeepSeek limit/temperature)
+ *   node bin/setup.mjs --no-browser    skip agent-browser CLI + Chrome download
  *   node bin/setup.mjs --no-skills     skip skills
  *   node bin/setup.mjs --no-agents     skip AGENTS.md
  *   node bin/setup.mjs --force         overwrite existing MCP entries
@@ -102,6 +105,8 @@ const DO_MCP = !args.has('--no-mcp');
 const DO_MODELS = !args.has('--no-models');
 const DO_SKILLS = !args.has('--no-skills');
 const DO_AGENTS = !args.has('--no-agents');
+const DO_BROWSER = !args.has('--no-browser');
+const AGENT_BROWSER_VERSION = '0.45.1';
 
 const C = {
   reset: '\x1b[0m', dim: '\x1b[2m', bold: '\x1b[1m',
@@ -497,6 +502,42 @@ function mergeModelTuning() {
   ok(`${CONFIG} written (model tuning)`);
 }
 
+function installAgentBrowser() {
+  head('4c. Agent browser CLI');
+  if (!hasCommand('npm')) {
+    warn('npm not found — skipping agent-browser');
+    return;
+  }
+  const probe = run('agent-browser', ['--version'], { quiet: true });
+  if (DRY) {
+    if (probe.status === 0) info(`${probe.stdout.trim()} present`);
+    else info(`would install agent-browser@${AGENT_BROWSER_VERSION} + Chrome for Testing`);
+    return;
+  }
+  if (probe.status !== 0) {
+    info(`installing agent-browser@${AGENT_BROWSER_VERSION}`);
+    const npm = run('npm', ['install', '-g', `agent-browser@${AGENT_BROWSER_VERSION}`], { quiet: true });
+    if (npm.status !== 0) {
+      warn('agent-browser install failed — skipping CLI browser');
+      return;
+    }
+  }
+  const ver = run('agent-browser', ['--version'], { quiet: true });
+  if (ver.status === 0) ok(ver.stdout.trim());
+  else {
+    warn('agent-browser is not on PATH after install');
+    return;
+  }
+  const chrome = run('agent-browser', ['install'], { quiet: true });
+  if (chrome.status === 0) {
+    const last = (chrome.stdout || '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean).pop();
+    ok(last || 'Chrome for Testing ready');
+  } else {
+    warn('Chrome for Testing download failed — run: agent-browser install');
+  }
+  info('usage: agent-browser open <url>; agent-browser snapshot -i; agent-browser close');
+}
+
 function installSkills() {
   head('5. Skills');
   const src = path.join(ROOT, 'skills');
@@ -564,6 +605,7 @@ if (DO_PLUGINS) installPlugins();
 if (DO_PLUGINS) installBundledPlugins();
 if (DO_MCP) mergeMcp();
 if (DO_MODELS) mergeModelTuning();
+if (DO_BROWSER) installAgentBrowser();
 if (DO_SKILLS) installSkills();
 if (DO_AGENTS) installAgents();
 

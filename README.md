@@ -122,6 +122,19 @@ the six rejected candidates: [docs/ANTI-BOT.md](docs/ANTI-BOT.md).
 `setup.mjs` installs the two `uvx` browsers automatically; FlareSolverr is manual because it
 is a 360 MB binary that has to run as a local service, and Scrapling is one `uv tool install`, and Byparr is a `git clone` + `uv run` documented in [docs/ANTI-BOT.md](docs/ANTI-BOT.md).
 
+**General browser automation (`agent-browser` CLI):** every install also gets
+[`vercel-labs/agent-browser`](https://github.com/vercel-labs/agent-browser) 0.45.1
+(`npm i -g agent-browser`, then `agent-browser install` downloads Chrome for Testing ~208 MB).
+It is a native Rust CLI that drives Chrome over CDP with compact accessibility snapshots and
+`@eN` refs, so it costs **zero MCP tool-schema tokens**; `node bin/setup.mjs` installs it
+(skip with `--no-browser`) and `templates/AGENTS.md` tells the agent to use it for UI checks
+and page interaction. A third-party benchmark (v0.43.0) measured ~288 output tokens vs ~1,550
+for Playwright MCP on the same 11-call task, and 0.28 s vs 3.2 s; the MCP mode adds ~5,335
+tokens of tool definitions, so this kit deliberately uses the CLI only. It is plain Chrome,
+so it does **not** pass Google/Cloudflare anti-bot pages — keep the stealth layers above for
+those. Use `agent-browser skills get core` for the version-matched command guide and add
+`--allowed-domains` / `--action-policy` / `--max-output` for untrusted sites.
+
 ## Search order (updated 2026-12-18)
 
 `parallel` (`https://mcp.parallel.ai/mcp`) is a keyless remote MCP: `web_search` returned
@@ -191,6 +204,7 @@ Every npm package is pinned to an exact version in `opencode.template.json` and
 | `camofox-browser` / FlareSolverr / Byparr | 2.5.0 / 3.5.2 / 3.1.1 |
 | `scrapling` CLI | 0.5.4 |
 | `browser-use` (`uv tool`) | 1.0.12 |
+| `agent-browser` (CLI, no MCP) | 0.45.1 |
 | `uv` / `uvx` | 0.14.0 (standalone) |
 | OpenCode CLI (`@opencode/cli`) | 2.6.4 (global npm; restart required) |
 
@@ -204,7 +218,7 @@ results; see [docs/EVIDENCE.md](docs/EVIDENCE.md).
 ## Contents
 
 ```
-bin/setup.mjs          idempotent installer (config backup, plugin add, Desktop plugin, MCP merge, skills, AGENTS.md)
+bin/setup.mjs          idempotent installer (config backup, plugin add, Desktop plugin, MCP merge, model tuning, agent-browser CLI, skills, AGENTS.md)
 bin/sync-skills.mjs    shallow-clone + copy curated third-party skills
 bin/verify.mjs         read-only health report; non-zero exit on hard failures
 plugins/               bundled OpenCode Desktop plugin (connect-integration: composer + and Ctrl+Alt+C)

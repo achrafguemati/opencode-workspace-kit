@@ -406,3 +406,27 @@ Verification on fork `ses_d64962973ffeNrH9FfNDgBT7GC`:
   the summary succeeded on `hy4-flash-free` where DeepSeek had been content-filtered.
 - Next request `opencode/deepseek-v4.1-flash-free#max` on the compacted fork sent
   **39,600** prompt tokens, replied `AFTERCOMPACT`, finish `stop`, exit 0.
+
+## agent-browser CLI integration (2026-12-22, v1.12.3)
+
+Evaluated `vercel-labs/agent-browser` (Apache-2.0, native Rust CLI for AI agents; 56.7k
+GitHub stars, latest npm 0.45.1, repo active the same day) and added it as a **CLI only**,
+not an MCP server:
+
+- Why CLI: MCP mode (`agent-browser mcp`) exposes 33 tools (~5,335 tokens of definitions in
+  a third-party 0.43.0 benchmark) and wraps actions in ~124 tokens of JSON; the CLI costs
+  zero MCP schema tokens. That benchmark measured ~288 output tokens / 0.28 s for the CLI
+  vs ~1,550 tokens / 3.2 s for Playwright MCP on the same 11-call task (3/3 runs passed).
+- Installed on this machine: `npm i -g agent-browser` (0.45.1) and `agent-browser install`
+  (Chrome for Testing 159.0.8154.112, 208 MB in `~/.agent-browser/browsers`). npm skipped
+  the postinstall script under allow-scripts; the native binary worked regardless.
+- Smoke test: `agent-browser open https://example.com` → `snapshot -i` returned
+  `- link "Learn more" [ref=e1]`, `get text body` returned the page text,
+  `agent-browser close` closed cleanly; `agent-browser skills get core` prints the
+  version-matched usage guide.
+- Integration: `bin/setup.mjs` step 4c installs pinned `agent-browser@0.45.1` + Chrome
+  (skippable with `--no-browser`); `bin/verify.mjs` reports CLI version and Chrome presence;
+  `templates/AGENTS.md` (and this machine's `~/.config/opencode/AGENTS.md`) routes browser
+  tasks/UI checks to the CLI and keeps the stealth stack for Google/Cloudflare; README,
+  AI-PROMPT and CI updated. It is plain Chrome over CDP, so anti-bot capability is unchanged
+  — `byparr`/`camofox`/`scrapling`/`stealth-browser` remain the stealth tiers.
