@@ -17,6 +17,8 @@
  *       to the safe 200k window)
  *   4c. installs the agent-browser CLI (pinned) + Chrome for Testing so the agent
  *       can drive pages through shell commands without MCP tool-schema overhead
+ *   4d. installs the Defuddle CLI (pinned) for clean article markdown, checks the
+ *       Scrapling CLI, and syncs the defuddle + scrapling-official agent skills
  *   5. installs bundled skills into ~/.config/opencode/skills
  *   6. installs bundled AGENTS.md when none exists (never overwrites)
  *   7. prints verification commands and runs them
@@ -30,6 +32,7 @@
  *   node bin/setup.mjs --no-mcp        skip MCP servers
  *   node bin/setup.mjs --no-models     skip model tuning (DeepSeek limit/temperature)
  *   node bin/setup.mjs --no-browser    skip agent-browser CLI + Chrome download
+ *   node bin/setup.mjs --no-scrape     skip Defuddle CLI + scraping skills
  *   node bin/setup.mjs --no-skills     skip skills
  *   node bin/setup.mjs --no-agents     skip AGENTS.md
  *   node bin/setup.mjs --force         overwrite existing MCP entries
@@ -107,6 +110,9 @@ const DO_SKILLS = !args.has('--no-skills');
 const DO_AGENTS = !args.has('--no-agents');
 const DO_BROWSER = !args.has('--no-browser');
 const AGENT_BROWSER_VERSION = '0.45.1';
+const DO_SCRAPE = !args.has('--no-scrape');
+const DEFUDDLE_VERSION = '0.19.13';
+const SCRAPE_SKILLS = ['defuddle', 'scrapling-official'];
 
 const C = {
   reset: '\x1b[0m', dim: '\x1b[2m', bold: '\x1b[1m',
@@ -538,6 +544,32 @@ function installAgentBrowser() {
   info('usage: agent-browser open <url>; agent-browser snapshot -i; agent-browser close');
 }
 
+function installWebScraping() {
+  head('4d. Web scraping tools');
+  const sc = run('scrapling', ['--version'], { quiet: true });
+  if (DO_SCRAPE && hasCommand('npm')) {
+    const probe = run('defuddle', ['--version'], { quiet: true });
+    if (DRY) {
+      if (probe.status === 0) info(`defuddle ${probe.stdout.trim()} present`);
+      else info(`would install defuddle@${DEFUDDLE_VERSION}`);
+    } else {
+      if (probe.status !== 0) {
+        info(`installing defuddle@${DEFUDDLE_VERSION}`);
+        const npm = run('npm', ['install', '-g', `defuddle@${DEFUDDLE_VERSION}`], { quiet: true });
+        if (npm.status !== 0) warn('defuddle install failed — clean article extraction unavailable');
+      }
+      const ver = run('defuddle', ['--version'], { quiet: true });
+      if (ver.status === 0) ok(`defuddle ${ver.stdout.trim()}`);
+      else warn('defuddle is not on PATH');
+    }
+  } else if (DO_SCRAPE) {
+    warn('npm not found — skipping Defuddle CLI');
+  }
+  if (sc.status === 0) ok(sc.stdout.trim());
+  else warn('scrapling CLI not found — install: uv tool install "scrapling[all]" && scrapling install');
+  info('usage: defuddle parse <url> --md; scrapling extract fetch <url> <file> --ai-targeted');
+}
+
 function installSkills() {
   head('5. Skills');
   const src = path.join(ROOT, 'skills');
@@ -556,6 +588,16 @@ function installSkills() {
     }
     fs.cpSync(from, to, { recursive: true });
     ok(`skill ${name}`);
+  }
+  if (DO_SCRAPE) {
+    const missing = SCRAPE_SKILLS.filter((id) => !fs.existsSync(path.join(SKILLS_DIR, id, 'SKILL.md')));
+    if (!missing.length) ok(`scraping skills present (${SCRAPE_SKILLS.join(', ')})`);
+    else if (DRY) info(`would sync scraping skills: ${missing.join(', ')}`);
+    else {
+      const sync = run(process.execPath, [path.join(ROOT, 'bin', 'sync-skills.mjs'), '--only', missing.join(',')], { quiet: true });
+      if (sync.status === 0) ok(`scraping skills synced (${missing.join(', ')})`);
+      else warn(`scraping skill sync failed — run: node bin/sync-skills.mjs --only ${missing.join(',')}`);
+    }
   }
   info('more skills: node bin/sync-skills.mjs');
 }
@@ -606,6 +648,7 @@ if (DO_PLUGINS) installBundledPlugins();
 if (DO_MCP) mergeMcp();
 if (DO_MODELS) mergeModelTuning();
 if (DO_BROWSER) installAgentBrowser();
+if (DO_SCRAPE) installWebScraping();
 if (DO_SKILLS) installSkills();
 if (DO_AGENTS) installAgents();
 

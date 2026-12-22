@@ -28,16 +28,32 @@ Caveats that decide the ranking:
   wrappers are 0-3 star single-author projects. Use the library directly if you want it.
 - Everything here needs `uv`. Setup skips these servers when `uvx` is not on PATH.
 
+## Clean article extraction — `Defuddle` CLI (no API key)
+
+Before opening a stealth browser, try `defuddle` for ordinary articles/docs pages:
+
+```powershell
+npm i -g defuddle@0.19.13
+defuddle parse "<URL>" --md -o page.md
+```
+
+`defuddle` strips navigation and ads and returns clean Markdown (or `-p title` for metadata).
+The `defuddle` skill teaches the agent this workflow; it costs no MCP schema tokens and needs
+no account. Save output to a file and read targeted ranges for large pages.
+
 ## Measured results — `Scrapling` (Tier 0, the optimized reader)
 
 Installed as a CLI, deliberately not as an MCP server: it costs no tool-schema context and
-one command is the whole interface.
+one command is the whole interface. The official `scrapling-official` agent skill is synced
+with `node bin/sync-skills.mjs --only scrapling-official`.
 
 ```powershell
 uv tool install "scrapling[all]"    # core-only install breaks the CLI: ModuleNotFoundError: click
 scrapling install                   # one-time browser download
-scrapling extract fetch "<URL>" "$env:TEMP\page.txt" --timeout 90000 --disable-resources
+scrapling extract fetch "<URL>" "$env:TEMP\page.txt" --timeout 90000 --disable-resources --ai-targeted
 ```
+
+`--ai-targeted` extracts only the main content and sanitizes hidden elements for AI use.
 
 The `.txt` extension makes it return **extracted text**, not HTML.
 

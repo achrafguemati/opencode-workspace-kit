@@ -407,6 +407,27 @@ Verification on fork `ses_d64962973ffeNrH9FfNDgBT7GC`:
 - Next request `opencode/deepseek-v4.1-flash-free#max` on the compacted fork sent
   **39,600** prompt tokens, replied `AFTERCOMPACT`, finish `stop`, exit 0.
 
+## Web scraping add-on: Defuddle CLI + Scrapling skill (2026-12-22, v1.12.4)
+
+Added to complement the existing stealth stack, all keyless and zero MCP schema cost:
+
+- `defuddle` CLI **0.19.13** installed globally (`npm install -g defuddle@0.19.13`).
+  Smoke test: `defuddle --version` -> `0.19.13`; `defuddle parse https://example.com --md`
+  returned clean extracted page text (no API key, no account).
+- Official Scrapling agent skill `scrapling-official` synced from
+  `D4Vinci/Scrapling` (`agent-skill/Scrapling-Skill`, skill version 0.5.4), and `defuddle`
+  skill synced from `obsidianmd/obsidian-skills` (`plugins/obsidian/skills/defuddle`), into
+  `~/.config/opencode/skills` via `node bin/sync-skills.mjs --only defuddle,scrapling-official`.
+- Local Scrapling CLI upgraded `0.5.3 -> 0.5.4` (`uv tool upgrade scrapling`), matching the
+  skill version; `--ai-targeted` flag verified in `scrapling extract fetch --help`.
+- Local and template `AGENTS.md` now route clean article/docs extraction to
+  `defuddle parse <url> --md -o <file>` and anti-bot/JS or bulk crawls to Scrapling CLI
+  (`scrapling extract fetch ... --ai-targeted` / `scrapling-official` skill).
+- Repo: `bin/setup.mjs` step `4d. Web scraping tools` installs pinned `defuddle@0.19.13`,
+  checks the Scrapling CLI, and syncs missing `defuddle` + `scrapling-official` skills;
+  `--no-scrape` skips them. `bin/verify.mjs` checks defuddle/scrapling CLIs and both skills.
+  Updated `README.md`, `AI-PROMPT.md`, `docs/ANTI-BOT.md`, CI, and `package.json` 1.12.4.
+
 ## agent-browser CLI integration (2026-12-22, v1.12.3)
 
 Evaluated `vercel-labs/agent-browser` (Apache-2.0, native Rust CLI for AI agents; 56.7k

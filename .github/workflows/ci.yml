@@ -29,7 +29,14 @@ jobs:
         run: node -e "const c=require('./opencode.template.json'); const s=c.mcp.servers; for (const need of ['context7','exa','parallel','microsoft-learn','grep-app','playwright','donsetch','open-websearch','zhafron-search']) if(!s[need]) throw new Error('missing '+need); for (const [k,v] of Object.entries(s)) { if ('enabled' in v) throw new Error(k+' uses invalid enabled flag'); if (v.type==='local' && !Array.isArray(v.command)) throw new Error(k+' needs string[] command'); } const p=c.plugins||[]; if(!p.some(x=>typeof x==='string'&&(x==='context-mode'||x.startsWith('context-mode@')))) throw new Error('missing context-mode plugin'); if(!p.some(x=>String(x).includes('opencode-mem@3.1.1'))) throw new Error('opencode-mem must be pinned'); const ds=c.providers&&c.providers.opencode&&c.providers.opencode.models&&c.providers.opencode.models['deepseek-v4.1-flash-free']; if(!ds||!ds.limit||!ds.limit.context||!ds.limit.input) throw new Error('deepseek limit needs context and input'); if(ds.limit.context>200000||ds.limit.input>200000) throw new Error('deepseek limit must stay <= 200k'); if(c.compaction?.buffer!=='10%') throw new Error('compaction buffer must be 10%'); if(c.agents?.compaction?.model!=='opencode/hy4-flash-free') throw new Error('agents.compaction.model must be opencode/hy4-flash-free'); if(!s['stealth-browser']||s['stealth-browser'].protocol!=='legacy') throw new Error('stealth-browser needs protocol legacy'); console.log('template ok:', Object.keys(s).join(', '));"
 
       - name: Bundled AGENTS.md exists
-        run: test -f templates/AGENTS.md && grep -q "Parallel" templates/AGENTS.md && grep -q "agent-browser" templates/AGENTS.md && grep -q "AGENT_BROWSER_VERSION = '0.45.1'" bin/setup.mjs
+        run: test -f templates/AGENTS.md && grep -q "Parallel" templates/AGENTS.md && grep -q "agent-browser" templates/AGENTS.md && grep -q "defuddle" templates/AGENTS.md
+
+      - name: Scraping setup checks
+        run: |
+          grep -q "DEFUDDLE_VERSION = '0.19.13'" bin/setup.mjs
+          grep -q "installWebScraping" bin/setup.mjs
+          node bin/sync-skills.mjs --list | tee /dev/stderr | grep -q "^scrapling-official"
+          node bin/sync-skills.mjs --list | grep -q "^defuddle" && grep -q "agent-browser" templates/AGENTS.md && grep -q "AGENT_BROWSER_VERSION = '0.45.1'" bin/setup.mjs
 
       - name: Skill manifest is readable
         run: node bin/sync-skills.mjs --list | tee /dev/stderr | grep -q "last30days"

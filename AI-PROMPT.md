@@ -170,14 +170,16 @@ install — a Windows binary plus a thin MCP wrapper.
 
 - **OpenCode 2.6.x MCP protocol note:** the client's default `auto` handshake probes the 2026-07-28 revision with `server/discover`; Python `uvx` MCP servers pinned to `mcp<2` crash on it with a pydantic `literal_error`. Both entries above set `"protocol": "legacy"` (schema enum `legacy | auto | 2026-07-28`) to force the classic initialize handshake. Keep it on any Python MCP server.
 - **General browser CLI — `agent-browser` 0.45.1 (not MCP):** `npm i -g agent-browser@0.45.1`, then `agent-browser install` once (downloads Chrome for Testing, ~208 MB). Native Rust CLI over CDP with compact snapshots and `@eN` refs: `agent-browser open <url>` → `agent-browser snapshot -i` → act on refs → `agent-browser close`. Costs zero MCP tool-schema tokens (MCP mode would add ~5,335 tokens of definitions); third-party benchmark v0.43.0: ~288 output tokens / 0.28 s vs Playwright MCP ~1,550 tokens / 3.2 s on an 11-call task. Run `agent-browser skills get core` for the version-matched guide. Plain Chrome — it does not pass Google/Cloudflare; use the stealth tiers below for those. For untrusted sites add `--allowed-domains`, `--action-policy`, `--max-output`. `setup.mjs` installs it (`--no-browser` skips).
+- **Clean article/docs text — `defuddle` 0.19.13 (CLI, no MCP, no API key):** `npm i -g defuddle@0.19.13`, then `defuddle parse <url> --md -o page.md` (or `-p title` / `--json`). Best first try for plain articles/docs; strips nav/ads. For big pages save to a file and read only needed ranges. `setup.mjs` installs it (`--no-scrape` skips).
 - **Tier 0a - `camofox-browser` (12.7k*star*):** `npm i -g camofox-browser`, then `camofox open "<URL>" --format json` and `camofox get-text`. Server on port 9377. Measured Google 3.9 s, Reddit 4.1 s, Cloudflare FAIL. First run needs `npm run browser:install` in the package dir.
 - **Tier 0 — `scrapling` (109k★), a CLI not an MCP.** `uv tool install "scrapling[all]"` then
   `scrapling install` once. Core-only installs are broken (`ModuleNotFoundError: click`).
   Fetch with `scrapling extract fetch "<URL>" "$env:TEMP\page.txt" --timeout 90000
-  --disable-resources`; the `.txt` extension returns extracted text, not HTML. Measured:
-  Google **5.2 s**, Reddit **8.3 s** with real titles, Cloudflare ❌ even with
+  --disable-resources --ai-targeted`; the `.txt` extension returns extracted text, not HTML.
+  Measured: Google **5.2 s**, Reddit **8.3 s** with real titles, Cloudflare ❌ even with
   `--solve-cloudflare`. Keep it as a CLI — adding it as an MCP costs schema context for one
-  command.
+  command. Install the official `scrapling-official` skill (below) so the agent uses the
+  current API and always passes `--ai-targeted` to CLI commands.
 - **Tier 1a - `byparr` (2.2k stars).** Clone `https://github.com/ThePhaseless/Byparr`, then
   run `uv run main.py` with `HOST=127.0.0.1` and `PORT=8192`. Same `/v1` API as FlareSolverr,
   so the same `mcp-flaresolverr` wrapper works. Measured: Cloudflare **14.1 s** warm (vs 16.8 s),
@@ -250,6 +252,8 @@ verified to crash the OpenCode server):
 | `anthropics/skills` | frontend-design |
 | `vercel-labs/skills` | find-skills |
 | `mvanhorn/last30days-skill` | last30days |
+| `D4Vinci/Scrapling` | scrapling-official (under `agent-skill/Scrapling-Skill`) |
+| `obsidianmd/obsidian-skills` | defuddle (under `plugins/obsidian/skills/defuddle`) |
 
 A skill that is a folder of loose files with no `SKILL.md` at its root **will not load**.
 This happened with `vercel-optimize` from a package-manager install; verify with
@@ -347,14 +351,18 @@ If the machine uses the free `opencode/deepseek-v4.1-flash-free` model, add this
 7. Install `agent-browser@0.45.1` globally and run `agent-browser install` (Chrome for
    Testing); keep it as a CLI, not an MCP server. Smoke test:
    `agent-browser open https://example.com; agent-browser snapshot -i; agent-browser close`.
-8. Restart OpenCode, then run the verification below.
+8. Install `defuddle@0.19.13` globally (`--no-scrape` skips), upgrade Scrapling CLI if
+   present, and sync the `defuddle` + `scrapling-official` skills with
+   `node bin/sync-skills.mjs --only defuddle,scrapling-official` (never `npx skills update -g`).
+   Smoke test: `defuddle parse https://example.com --md -o scraped.md`.
+9. Restart OpenCode, then run the verification below.
 
 ## Verification — all of these must pass
 
 ```powershell
 opencode mcp list        # every server "connected", none "failed" (incl. parallel, microsoft-learn, grep-app)
 opencode plugin list     # every package listed with a version (incl. context-mode, superpowers 7.1.0)
-node bin/verify.mjs      # config schema, agent-browser CLI, AGENTS.md, skills, search readiness (parallel+donsetch+exa+context7)
+node bin/verify.mjs      # config schema, agent-browser/defuddle/scrapling CLIs, AGENTS.md, defuddle+scrapling-official skills, search readiness (parallel+donsetch+exa+context7)
 ```
 
 Then prove the two things the workspace exists for, with real calls:

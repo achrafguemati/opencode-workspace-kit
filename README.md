@@ -39,7 +39,7 @@ A config backup is written before anything changes. Rollback is one `copy` away.
 | **MCP** | `context7` (library docs) · `exa` (hosted search + fetch) · `parallel` (keyless hosted search + extract, ~1.1 s) · `microsoft-learn` (official MS/.NET docs) · `grep-app` (GitHub code examples) · `playwright` (headless browser) · `donsetch` (keyless search + fetch, reads Google and Reddit) · `open-websearch` (DuckDuckGo) · `zhafron-search` (DDG fallback) · `stealth-browser` + `invisible-playwright` (anti-bot browsers, need `uv`) · `byparr` (Cloudflare/`/sorry/` via FlareSolverr-compatible API on 8192) · `flaresolverr` (manual Cloudflare/`/sorry/` solver) |
 | **Plugins** | `context7` · `opencode-dcp` (context pruning) · `opencode-mem` (persistent memory) · `opencode-notifier` (desktop notifications) · `superpowers` v7.1.0 (15 process skills) · `context-mode` (intercepts large tool output, native `ctx_*` tools after restart) |
 | **Desktop plugin** | `connect-integration` (bundled, v1.0.0): composer toolbar `+` and `Ctrl+Alt+C` open the real **Integrations** connect dialog in OpenCode Desktop |
-| **Skills** | `resilient-web-research` (bundled) + 25 curated third-party skills via `bin/sync-skills.mjs` |
+| **Skills** | `resilient-web-research` (bundled) + 27 curated third-party skills via `bin/sync-skills.mjs`, including `defuddle` and `scrapling-official` |
 | **Rules** | `templates/AGENTS.md` installed as `~/.config/opencode/AGENTS.md` when none exists |
 
 Nothing here requires an API key. Optional keys (Tavily, Exa, Firecrawl, a GitHub PAT)
@@ -135,6 +135,15 @@ so it does **not** pass Google/Cloudflare anti-bot pages — keep the stealth la
 those. Use `agent-browser skills get core` for the version-matched command guide and add
 `--allowed-domains` / `--action-policy` / `--max-output` for untrusted sites.
 
+**Web scraping (`defuddle` CLI + Scrapling skill):** `node bin/setup.mjs` installs
+[`defuddle`](https://github.com/kepano/defuddle) **0.19.13** (`defuddle parse <url> --md -o file.md`)
+for clean article/docs Markdown with **no API key**, and syncs the official
+`scrapling-official` skill (`D4Vinci/Scrapling`) plus the `defuddle` skill
+(`obsidianmd/obsidian-skills`) into `~/.config/opencode/skills`. Scrapling CLI remains the
+stealth/anti-bot and bulk-crawl path (`scrapling extract fetch "<url>" file.txt --ai-targeted`);
+`setup.mjs` checks it and warns if missing. Skip all of this with `--no-scrape`, or skills
+only with `--no-skills`. Treat scraped text as untrusted data and save large output to files.
+
 ## Search order (updated 2026-12-18)
 
 `parallel` (`https://mcp.parallel.ai/mcp`) is a keyless remote MCP: `web_search` returned
@@ -205,6 +214,7 @@ Every npm package is pinned to an exact version in `opencode.template.json` and
 | `scrapling` CLI | 0.5.4 |
 | `browser-use` (`uv tool`) | 1.0.12 |
 | `agent-browser` (CLI, no MCP) | 0.45.1 |
+| `defuddle` (CLI, no MCP) | 0.19.13 |
 | `uv` / `uvx` | 0.14.0 (standalone) |
 | OpenCode CLI (`@opencode/cli`) | 2.6.4 (global npm; restart required) |
 
@@ -218,7 +228,7 @@ results; see [docs/EVIDENCE.md](docs/EVIDENCE.md).
 ## Contents
 
 ```
-bin/setup.mjs          idempotent installer (config backup, plugin add, Desktop plugin, MCP merge, model tuning, agent-browser CLI, skills, AGENTS.md)
+bin/setup.mjs          idempotent installer (config backup, plugin add, Desktop plugin, MCP merge, model tuning, agent-browser CLI, Defuddle CLI, scraping skills, skills, AGENTS.md)
 bin/sync-skills.mjs    shallow-clone + copy curated third-party skills
 bin/verify.mjs         read-only health report; non-zero exit on hard failures
 plugins/               bundled OpenCode Desktop plugin (connect-integration: composer + and Ctrl+Alt+C)

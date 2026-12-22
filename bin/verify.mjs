@@ -97,6 +97,14 @@ if (ab.status === 0) {
   warn('agent-browser CLI not installed — node bin/setup.mjs installs it (CLI-only, no MCP)');
 }
 
+const df = sh('defuddle', ['--version']);
+if (df.status === 0) ok(`defuddle ${df.stdout.trim()}`);
+else warn('defuddle CLI not installed — node bin/setup.mjs installs it (clean article markdown)');
+
+const scCli = sh('scrapling', ['--version']);
+if (scCli.status === 0) ok(scCli.stdout.trim());
+else warn('scrapling CLI not installed — uv tool install "scrapling[all]" && scrapling install');
+
 head('Config');
 if (!fs.existsSync(CONFIG)) {
   bad(`missing ${CONFIG}`);
@@ -199,6 +207,10 @@ for (const dir of SKILL_DIRS) {
   });
   ok(`${dir} — ${skills.length} valid`);
   if (broken.length) warn(`  missing SKILL.md (never load): ${broken.join(', ')}`);
+}
+for (const id of ['defuddle', 'scrapling-official']) {
+  if (SKILL_DIRS.some((dir) => fs.existsSync(path.join(dir, id, 'SKILL.md')))) ok(`scraping skill ${id} installed`);
+  else warn(`scraping skill ${id} not installed — run: node bin/sync-skills.mjs --only ${id}`);
 }
 
 head('Search readiness');

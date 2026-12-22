@@ -89,6 +89,14 @@ const SOURCES = [
     repo: 'mvanhorn/last30days-skill',
     entries: [['skills/last30days', 'last30days']],
   },
+  {
+    repo: 'D4Vinci/Scrapling',
+    entries: [['agent-skill/Scrapling-Skill', 'scrapling-official']],
+  },
+  {
+    repo: 'obsidianmd/obsidian-skills',
+    entries: [['plugins/obsidian/skills/defuddle', 'defuddle']],
+  },
 ];
 
 const C = { reset: '\x1b[0m', dim: '\x1b[2m', bold: '\x1b[1m', green: '\x1b[32m', yellow: '\x1b[33m', cyan: '\x1b[36m' };
