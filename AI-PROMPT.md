@@ -49,10 +49,10 @@ Install in this order. Everything below was tested on Windows 11 + Node 24 in De
 ```
 opencode plugin add @upstash/context7-opencode@0.2.2
 opencode plugin add @tarquinen/opencode-dcp@3.2.2        # dynamic context pruning
-opencode plugin add opencode-mem@3.1.1             # persistent memory (local Turso, no cloud)
+opencode plugin add opencode-mem@3.2.0             # persistent memory (local Turso, no cloud)
 opencode plugin add @mohak34/opencode-notifier@1.4.0     # desktop notification when a turn ends
 opencode plugin add "superpowers@git+https://github.com/obra/superpowers.git#v7.1.0"
-opencode plugin add context-mode@2.2.22                   # intercepts large tool output; ctx_* tools after restart
+opencode plugin add context-mode@2.2.24                   # intercepts large tool output; ctx_* tools after restart
 ```
 
 - **`superpowers` is not the npm package of that name** — that one is an unrelated 2022
@@ -95,7 +95,7 @@ opencode plugin add context-mode@2.2.22                   # intercepts large too
   },
   "donsetch": {
     "type": "local",
-    "command": ["npx", "-y", "donsetch@5.7.15", "mcp", "--stdio"],
+    "command": ["npx", "-y", "donsetch@5.7.17", "mcp", "--stdio"],
     "timeout": { "startup": 180000, "catalog": 60000 }
   },
   "open-websearch": {

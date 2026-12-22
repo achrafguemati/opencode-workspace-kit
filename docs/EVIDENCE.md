@@ -451,3 +451,49 @@ not an MCP server:
   tasks/UI checks to the CLI and keeps the stealth stack for Google/Cloudflare; README,
   AI-PROMPT and CI updated. It is plain Chrome over CDP, so anti-bot capability is unchanged
   — `byparr`/`camofox`/`scrapling`/`stealth-browser` remain the stealth tiers.
+
+## Stack audit and refresh (2026-12-22, v1.12.5)
+
+Full local audit against npm/PyPI/GitHub and the 2026-12-22 releases:
+
+- **OpenCode CLI** 2.4.5 -> **2.6.7** (`npm i -g @opencode/cli@2.6.7`; npm postinstall
+  skipped per allow-scripts policy, shims restored on reinstall). 2.6.x brings native
+  Rust/Rune Desktop+Web, head+tail tool-output truncation, 1 MiB Code Mode shell output,
+  session export, and matches auto-compaction to official providers. The 2.6.x MCP
+  `server/discover` probe still requires `"protocol": "legacy"` for the Python pydantic
+  stealth server; added to the live config (template already had it).
+- **Plugins** (pins applied to local config, `opencode.template.json`, `bin/setup.mjs`,
+  README, AI-PROMPT, CI): `context-mode` 2.2.22 -> **2.2.24** (serverInfo version, CLI
+  upgrade timeout, scratchpad, compaction payload recompute), `opencode-mem` 3.1.1 ->
+  **3.2.0** (optional Git backups/restore/multi-device sync, recall/setup fixes),
+  `@upstash/context7-opencode@0.2.2`, `@tarquinen/opencode-dcp@3.2.2`,
+  `@mohak34/opencode-notifier@1.4.0`, local superpowers `v7.1.0` (commit 522986d) —
+  all already current. `opencode plugin check` reports all package plugins current.
+- **MCP**: `donsetch` 5.7.15 -> **5.7.17** (security release: isolated screenshot
+  sessions, destination checks on requests/redirects, HttpOnly cookie protection, download
+  limits, MCP concurrency limits, signed installers). Other local packages already
+  current: `@playwright/mcp@0.0.88`, `open-websearch@2.2.0`, `@zhafron/mcp-web-search@1.3.0`,
+  `mcp-flaresolverr`, `browserstealthmcp` 0.3.4, remotes context7/exa/parallel/
+  microsoft-learn/grep-app. All 11 connected under v2.6.7.
+- **Tools**: `uv` 0.13.14 -> **0.14.0** (`python -m pip install --upgrade uv`; standalone
+  self-update not available for pip installs), `agent-browser` 0.45.1 (current), `defuddle`
+  0.19.13 (current), Scrapling 0.5.4 (current).
+- **Skills**: `node bin/sync-skills.mjs` synced all 27 curated manifest skills; local
+  `~/.config/opencode/skills` now has **32** valid skills (27 manifest + 5 custom:
+  csharp-nullable-reference-types, dependency-injection-patterns,
+  modern-csharp-coding-standards, package-management, resilient-web-research).
+  OpenCode auto-loaded the newly added web/React/Vercel/quality skills.
+- **Cleanup**: removed redundant User-tier copy of `connect-integration` (moved to
+  `%LOCALAPPDATA%\Temp\opencode\connect-integration-user-tier-backup\`) since the
+  privileged Override copy is installed; `verify.mjs` no longer warns about a duplicate.
+- **Session health** (`ses_d7232099affeimHplZcTO64RzE`): compacted once at compactionCount 2,
+  estimatedTotal 145,430 / measured 73,046 against limit 200,000 / trigger 180,000.
+  Prompt overhead is ~8.8k system + ~6.9k tools; MCP schemas stay behind Code Mode. The
+  largest bucket is read files (67.6k tokens), not tool schemas — no missing MCP needed.
+- **Trends**: Parallel's Dec 18 MCP list adds only Sentry (needs a Sentry account) and
+  GitHub MCP (heavy; `gh` CLI preferred) beyond already-installed Parallel, Context7 and
+  Playwright. Trending skills (superpowers, mattpocock/skills, last30days) are installed;
+  specialized packs like ponytail or academic-research-skills were not added.
+- **Verification**: `node --check bin/setup.mjs bin/verify.mjs` clean; `node bin/verify.mjs`
+  exit 0, all hard checks passed (opencode v2.6.7, 11 MCP connected, 32 skills valid,
+  deepseek 200k + compaction model hy4 ok); template validation/CI one-liner passed.

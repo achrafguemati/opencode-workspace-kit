@@ -147,7 +147,7 @@ When a query needs a *specific* engine rather than whatever `donsetch` aggregate
 | Tier | Tool | Search | Fetch | Notes |
 |---|---|---|---|---|
 | **1 — primary** | `parallel` remote MCP | ✅ **1.1 s** | ✅ hosted fetch | Keyless `https://mcp.parallel.ai/mcp`; first in the search order |
-| **1 — primary** | `donsetch` 5.7.15 (MCP) | ✅ 1.1 s, 4 hits | ✅ **Google SERP + Reddit threads** | Self-downloads a checksum-verified win32-x64 binary on first run |
+| **1 — primary** | `donsetch` 5.7.17 (MCP) | ✅ 1.1 s, 4 hits | ✅ **Google SERP + Reddit threads** | Self-downloads a checksum-verified win32-x64 binary on first run |
 | **1 — primary** | `exa` remote MCP | ✅ | ✅ Reddit via its own egress | `web_search_exa` needs `query` **and** `objective` |
 | **1 — primary** | `context7` MCP | ✅ library docs | — | Best for API/version questions |
 | **1 — primary** | built-in `websearch` | ✅ | — | `provider: "random"` |
@@ -173,7 +173,7 @@ When a query needs a *specific* engine rather than whatever `donsetch` aggregate
 - `go`, `cargo`, `docker` are not installed; `uv`/`uvx` are present at `C:\Users\achra\AppData\Local\hermes\bin` (used by `stealth-browser`, `invisible-playwright`, `scrapling`). Tools requiring Go, Rust or Docker are out of scope regardless of star count.
 - Star counts are a poor signal for search MCPs: `wigolo` has 5.6 k stars and fails; `donsetch` works. Always test before adopting.
 - `firecrawl` is connected but inert without an API key — it costs context tokens for zero capability.
-- Versions refreshed 2026-12-19: donsetch 5.7.15, @playwright/mcp 0.0.88, scrapling 0.5.4, opencode-mem 3.1.1, context-mode 2.2.22, context7 0.2.2, dcp 3.2.2, notifier 1.4.0, superpowers v7.1.0, Byparr 3.1.1 (commit 8958265).
+- Versions refreshed 2026-12-22: donsetch 5.7.17, @playwright/mcp 0.0.88, scrapling 0.5.4, opencode-mem 3.2.0, context-mode 2.2.24, context7 0.2.2, dcp 3.2.2, notifier 1.4.0, superpowers v7.1.0, OpenCode CLI 2.6.7, agent-browser 0.45.1, defuddle 0.19.13, Byparr 3.1.1 (commit 8958265).
 
 ---
 

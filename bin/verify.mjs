@@ -129,6 +129,9 @@ if (!fs.existsSync(CONFIG)) {
       if ('enabled' in entry) bad(`mcp.servers.${name} uses invalid field "enabled" (use "disabled")`);
       if (entry.type === 'local' && !Array.isArray(entry.command)) bad(`mcp.servers.${name} missing string[] command`);
       if (entry.type === 'remote' && !entry.url) bad(`mcp.servers.${name} missing url`);
+      if (name === 'stealth-browser' && entry.protocol !== 'legacy') {
+        warn('mcp.servers.stealth-browser needs "protocol": "legacy" on OpenCode 2.6.x (server/discover breaks pydantic MCP servers)');
+      }
     }
     if (!cfg.websearch) warn('no websearch provider configured (built-in search may 402)');
 

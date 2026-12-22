@@ -191,23 +191,23 @@ Measured on 2026-12-08 from a normal residential Windows machine:
 The lesson generalises: **every self-hosted option runs on your IP, so it cannot beat an
 IP-level block.** Only services with their own egress fix this.
 
-## Pinned versions (refreshed 2026-12-19)
+## Pinned versions (refreshed 2026-12-22)
 
 Every npm package is pinned to an exact version in `opencode.template.json` and
 `bin/setup.mjs` so re-running setup is reproducible:
 
 | Component | Pinned |
 |---|---|
-| `donsetch` | 5.7.15 |
+| `donsetch` | 5.7.17 (security hardening) |
 | `@playwright/mcp` | 0.0.88 |
 | `open-websearch` | 2.2.0 |
 | `@zhafron/mcp-web-search` | 1.3.0 |
 | `mcp-flaresolverr` | 1.0.0 (points at local Byparr/FlareSolverr) |
-| `opencode-mem` | 3.1.1 |
+| `opencode-mem` | 3.2.0 |
 | `@upstash/context7-opencode` | 0.2.2 |
 | `@tarquinen/opencode-dcp` | 3.2.2 |
 | `@mohak34/opencode-notifier` | 1.4.0 |
-| `context-mode` | 2.2.22 |
+| `context-mode` | 2.2.24 |
 | `superpowers` | v7.1.0 (git tag) |
 | `connect-integration` (bundled Desktop plugin) | 1.0.0 (contract 1.22) |
 | `camofox-browser` / FlareSolverr / Byparr | 2.5.0 / 3.5.2 / 3.1.1 |
@@ -216,14 +216,15 @@ Every npm package is pinned to an exact version in `opencode.template.json` and
 | `agent-browser` (CLI, no MCP) | 0.45.1 |
 | `defuddle` (CLI, no MCP) | 0.19.13 |
 | `uv` / `uvx` | 0.14.0 (standalone) |
-| OpenCode CLI (`@opencode/cli`) | 2.6.4 (global npm; restart required) |
+| OpenCode CLI (`@opencode/cli`) | 2.6.7 (global npm; restart required) |
 
 The `uvx` MCPs (`stealth-browser`, `invisible-playwright`) resolve PyPI latest on each run.
 Both carry `"protocol": "legacy"` in `opencode.template.json` and `bin/setup.mjs`: OpenCode
 2.6.x's default `auto` protocol probes the 2026-07-28 revision with `server/discover`, which
-crashes Python MCP servers pinned to `mcp<2` (pydantic `literal_error`). `donsetch` 5.7.15
-and `@playwright/mcp` 0.0.88 were measured on 2026-12-19: cold donsetch search returned real
-results; see [docs/EVIDENCE.md](docs/EVIDENCE.md).
+crashes Python MCP servers pinned to `mcp<2` (pydantic `literal_error`). `donsetch` 5.7.17
+(adds browser/cookie/HTTP hardening), `opencode-mem` 3.2.0, `context-mode` 2.2.24 and
+OpenCode CLI 2.6.7 were verified on 2026-12-22 (11/11 MCP connected, all plugins current);
+see [docs/EVIDENCE.md](docs/EVIDENCE.md).
 
 ## Contents
 

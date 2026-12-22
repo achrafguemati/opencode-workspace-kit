@@ -131,7 +131,7 @@ const head = (m) => console.log(`\n${C.bold}${m}${C.reset}`);
 const PLUGINS = [
   { spec: '@upstash/context7-opencode@0.2.2', label: 'context7' },
   { spec: '@tarquinen/opencode-dcp@3.2.2', label: 'opencode-dcp' },
-  { spec: 'opencode-mem@3.1.1', label: 'opencode-mem' },
+  { spec: 'opencode-mem@3.2.0', label: 'opencode-mem' },
   { spec: '@mohak34/opencode-notifier@1.4.0', label: 'opencode-notifier' },
   {
     spec: 'superpowers@git+https://github.com/obra/superpowers.git#v7.1.0',
@@ -140,7 +140,7 @@ const PLUGINS = [
     note: 'injects a large instruction block into every session',
   },
   {
-    spec: 'context-mode@2.2.22',
+    spec: 'context-mode@2.2.24',
     label: 'context-mode',
     note: 'intercepts large tool output; native ctx_* tools load after restart',
   },
@@ -159,7 +159,7 @@ const MCP = {
   },
   donsetch: {
     type: 'local',
-    command: ['npx', '-y', 'donsetch@5.7.15', 'mcp', '--stdio'],
+    command: ['npx', '-y', 'donsetch@5.7.17', 'mcp', '--stdio'],
     timeout: { startup: 180000, catalog: 60000 },
   },
   'open-websearch': {
