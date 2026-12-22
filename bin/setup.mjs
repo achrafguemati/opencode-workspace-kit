@@ -11,8 +11,10 @@
  *      The User tier is auto-loaded by the CLI/server on every workspace, so a
  *      Desktop-only window plugin belongs in the Override tier only.
  *   4. merges MCP servers into config
- *   4b. fills in the DeepSeek limit/temperature tuning from opencode.template.json
- *       (only missing keys; existing user values are kept)
+ *   4b. fills in the DeepSeek limit/temperature tuning, compaction buffer and
+ *       compaction model from opencode.template.json (only missing keys; existing
+ *       user values are kept except the old 1M DeepSeek override, which is lowered
+ *       to the safe 200k window)
  *   5. installs bundled skills into ~/.config/opencode/skills
  *   6. installs bundled AGENTS.md when none exists (never overwrites)
  *   7. prints verification commands and runs them
@@ -415,10 +417,6 @@ function mergeModelTuning() {
   }
   const tpl = JSON.parse(stripJsonc(fs.readFileSync(TEMPLATE, 'utf8').replace(/^\uFEFF/, '')));
   const models = tpl?.providers?.opencode?.models || {};
-  if (!Object.keys(models).length) {
-    info('no model tuning in template');
-    return;
-  }
   const { cfg } = readConfig();
   cfg.providers = cfg.providers || {};
   cfg.providers.opencode = cfg.providers.opencode || {};
@@ -443,6 +441,15 @@ function mergeModelTuning() {
   for (const [id, tuning] of Object.entries(models)) {
     const current = cfg.providers.opencode.models[id] || {};
     const before = JSON.stringify(current);
+    // Migrate the old 1M DeepSeek client override to the safe 200k window.
+    if (id === 'deepseek-v4.1-flash-free'
+      && current.limit?.context === 1048576
+      && current.limit?.input === 1048576
+      && tuning.limit) {
+      current.limit.context = tuning.limit.context;
+      current.limit.input = tuning.limit.input;
+      warn(`${id} limit lowered 1048576 -> ${tuning.limit.context}/${tuning.limit.input} (safe auto-compaction window)`);
+    }
     fill(current, tuning);
     cfg.providers.opencode.models[id] = current;
     if (JSON.stringify(current) !== before) {
@@ -451,6 +458,33 @@ function mergeModelTuning() {
       ok(`${id} -> limit context=${limit.context ?? '-'} input=${limit.input ?? '-'} output=${limit.output ?? '-'}${current.body?.temperature !== undefined ? ` temperature=${current.body.temperature}` : ''}`);
     } else {
       info(`${id} already tuned, kept as-is`);
+    }
+  }
+
+  // Compaction settings: lower the old 25% buffer to 10% so auto-compaction
+  // fires at ~180k on the 200k window, and route summaries through the 1M
+  // free model so DeepSeek's content filter cannot block them.
+  if (tpl?.compaction) {
+    cfg.compaction = cfg.compaction || {};
+    const before = JSON.stringify(cfg.compaction);
+    if (cfg.compaction.buffer === '25%' && tpl.compaction.buffer) {
+      cfg.compaction.buffer = tpl.compaction.buffer;
+      warn(`compaction.buffer lowered 25% -> ${tpl.compaction.buffer}`);
+    }
+    fill(cfg.compaction, tpl.compaction);
+    if (JSON.stringify(cfg.compaction) !== before) {
+      changed = true;
+      ok(`compaction -> auto=${cfg.compaction.auto} keep=${cfg.compaction.keep?.tokens ?? '-'} buffer=${cfg.compaction.buffer ?? '-'}`);
+    }
+  }
+  if (tpl?.agents?.compaction) {
+    cfg.agents = cfg.agents || {};
+    cfg.agents.compaction = cfg.agents.compaction || {};
+    const before = JSON.stringify(cfg.agents.compaction);
+    fill(cfg.agents.compaction, tpl.agents.compaction);
+    if (JSON.stringify(cfg.agents.compaction) !== before) {
+      changed = true;
+      ok(`agents.compaction.model = ${cfg.agents.compaction.model}`);
     }
   }
 

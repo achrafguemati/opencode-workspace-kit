@@ -114,6 +114,23 @@ if (!fs.existsSync(CONFIG)) {
       if (entry.type === 'remote' && !entry.url) bad(`mcp.servers.${name} missing url`);
     }
     if (!cfg.websearch) warn('no websearch provider configured (built-in search may 402)');
+
+    const ds = cfg.providers?.opencode?.models?.['deepseek-v4.1-flash-free'];
+    if (ds) {
+      const lim = ds.limit || {};
+      if ((lim.context || 0) > 200000 || (lim.input || 0) > 200000) {
+        warn(`deepseek-v4.1-flash-free limit ${lim.context}/${lim.input} exceeds the safe 200k window — auto-compaction fires too late`);
+      } else {
+        ok(`deepseek-v4.1-flash-free limit context=${lim.context ?? '-'} input=${lim.input ?? '-'} output=${lim.output ?? '-'}`);
+      }
+    } else {
+      warn('deepseek-v4.1-flash-free tuning missing (run bin/setup.mjs --no-plugins --no-mcp --no-skills --no-agents)');
+    }
+    const compModel = cfg.agents?.compaction?.model;
+    if (typeof compModel === 'string') ok(`compaction model ${compModel}`);
+    else if (compModel && typeof compModel === 'object' && compModel.model) ok(`compaction model ${compModel.providerID || 'opencode'}/${compModel.model}`);
+    else warn('agents.compaction.model not set — DeepSeek content filter may block compaction summaries');
+    if (cfg.compaction?.buffer === '25%') warn('compaction.buffer is 25% — 10% makes a 200k window compact at ~180k');
   } catch (e) {
     bad(`invalid JSON: ${e.message}`);
   }

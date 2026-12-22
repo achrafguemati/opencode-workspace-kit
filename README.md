@@ -90,12 +90,15 @@ What causes it and how to recover:
   timed out` and `http.span` values in the hundreds of seconds. Keep only the MCP servers
   you actually need globally, move heavy/local ones to project-level config, and close
   workspaces you are not using.
-- **Long sessions on the free DeepSeek route** (`deepseek-v4.1-flash-free`) pause once for
-  compaction after ~365–368K tokens (`provider rejected the request as too long; compacting`).
-  That is normal; the gateway never grants a true 1M window (see `docs/DEEPSEEK.md`).
-- **`node bin/setup.mjs`** now parses `opencode.jsonc` comments, fills missing DeepSeek
-  `limit`/`temperature` tuning from `opencode.template.json` (`--no-models` skips it), and
-  installs the Desktop plugin at the Override tier only when available.
+- **Long sessions on the free DeepSeek route** (`deepseek-v4.1-flash-free`): keep the client
+  window at 200k with a 10% buffer so auto-compaction runs at ~180k, and run compaction
+  summaries on `opencode/hy4-flash-free` (DeepSeek's content filter can block them). The old
+  1M override deferred compaction past the gateway cap and caused `context_length_exceeded`
+  400s in long sessions (see `docs/DEEPSEEK.md`).
+- **`node bin/setup.mjs`** parses `opencode.jsonc` comments, fills missing DeepSeek
+  `limit`/`temperature`, compaction buffer and compaction-model settings from
+  `opencode.template.json` (`--no-models` skips it), migrates the old 1M DeepSeek override
+  down to 200k, and installs the Desktop plugin at the Override tier only when available.
 
 ## When a page fights back
 
@@ -135,15 +138,20 @@ keyless reference for Google/Reddit edge cases.
 ## DeepSeek V4.1 Flash 1214 Free tuning and free 1M models
 
 The free `opencode/deepseek-v4.1-flash-free` model ships with a 200K catalog window.
-`opencode.template.json` overrides its limits (`context` and `input` 1,048,576, output
+`opencode.template.json` keeps the client window at 200,000 (`context` and `input`, output
 32,000) and sets `temperature: 0.2`; `node bin/setup.mjs` applies these under **4b. Model
-tuning** (and adds them back if they were removed, unless `--no-models`). With auto-compaction (`keep 15000`, `buffer 25%`)
-the tested usable window is **~365K tokens**. The gateway still rejects anything above
-~368K server-side, so a client patch or GitHub fork cannot make this route 1M — the
-client just auto-compacts and retries. For a true free 1M window use OpenCode's
+tuning** (and adds them back if they were removed, unless `--no-models`). With
+`compaction` `keep 15000` / `buffer "10%"`, auto-compaction fires at ~180K, before clean
+probes' ~365K gateway ceiling is relevant. The earlier 1M override was removed on
+2026-12-22: it deferred compaction past the gateway cap, and real sessions hit HTTP 400
+`context_length_exceeded` around 279K while DeepSeek's own compaction summaries were
+blocked by `provider.content-filter`. The template therefore also sets
+`agents.compaction.model` to `opencode/hy4-flash-free` (1M free model); summaries survive
+and a compacted fork resumed at 39.6K tokens. A client patch or GitHub fork still cannot
+make the DeepSeek route itself 1M. For a true free 1M window switch to
 `opencode/hy4-flash-free` (verified live) or another free 1M model; see
-[docs/DEEPSEEK.md](docs/DEEPSEEK.md) for the measurement table, OpenRouter `:free`
-options and external DeepSeek providers.
+[docs/DEEPSEEK.md](docs/DEEPSEEK.md) for the measurements, OpenRouter `:free` options and
+external DeepSeek providers.
 
 ## Why `donsetch` leads the search ladder
 
@@ -203,7 +211,7 @@ plugins/               bundled OpenCode Desktop plugin (connect-integration: com
 skills/                bundled skills
 AI-PROMPT.md           the paste-into-an-AI prompt that reproduces this setup
 docs/EVIDENCE.md       tier tables, measured failures, versions
-docs/DEEPSEEK.md       DeepSeek tuning, measured ~365K free ceiling, free 1M options
+docs/DEEPSEEK.md       DeepSeek tuning (200k window + hy4 compaction), probe ceilings, free 1M options
 docs/ANTI-BOT.md       stealth-browser tier list and what each engine actually passes
 opencode.template.json sanitized config skeleton (no keys, ever)
 templates/AGENTS.md    global working rules (installed when no AGENTS.md exists)

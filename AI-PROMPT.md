@@ -260,7 +260,7 @@ Install `resilient-web-research` from this repo (`skills/resilient-web-research/
 It encodes the measured fallback ladder so the agent stops retrying layers that are
 known to fail on the machine.
 
-### e. DeepSeek tuning, global AGENTS.md and free 1M context (2026-12-18)
+### e. DeepSeek tuning, global AGENTS.md and free 1M context (updated 2026-12-22)
 
 Copy `templates/AGENTS.md` to `~/.config/opencode/AGENTS.md` **only when it does not
 exist** (never overwrite user rules; `setup.mjs --no-agents` skips this). It encodes the
@@ -270,12 +270,13 @@ code-change rules.
 If the machine uses the free `opencode/deepseek-v4.1-flash-free` model, add this block:
 
 ```jsonc
-"compaction": { "auto": true, "keep": { "tokens": 15000 }, "buffer": "25%" },
+"compaction": { "auto": true, "keep": { "tokens": 15000 }, "buffer": "10%" },
+"agents": { "compaction": { "model": "opencode/hy4-flash-free" } },
 "providers": {
   "opencode": {
     "models": {
       "deepseek-v4.1-flash-free": {
-        "limit": { "context": 1048576, "input": 1048576, "output": 32000 },
+        "limit": { "context": 200000, "input": 200000, "output": 32000 },
         "body": { "temperature": 0.2 }
       }
     }
@@ -283,12 +284,21 @@ If the machine uses the free `opencode/deepseek-v4.1-flash-free` model, add this
 }
 ```
 
-- Catalog says 200,000 context / 32,000 output. Measured real free window is **~365K**
-  tokens (highest accepted 364,019; gateway rejects ~368K, then the client auto-compacts
-  and retries with exit 0). Log line: `WARN provider rejected the request as too long;
-  compacting kind=context-overflow`.
-- Set **both** `limit.context` and `limit.input` — each `limit` field replaces only
-  itself; leaving `input` unset lets the catalog input limit cap the window anyway.
+- **Do not raise `limit` to 1,048,576.** That old override deferred compaction to ~786K,
+  so a real long session hit HTTP 400 `context_length_exceeded` at ~279K with
+  `compactionCount: 0`. Its auto-compaction summaries were also blocked by DeepSeek
+  (`provider.content-filter`: "Compaction summary was blocked by the provider").
+- Keep the client window at the catalog **200,000** (plus `output: 32000`) and set
+  `buffer: "10%"` so auto-compaction fires at ~180K. Set **both** `limit.context` and
+  `limit.input` — each `limit` field replaces only itself.
+- Set `agents.compaction.model` to `opencode/hy4-flash-free` (free, 1M context). Verified
+  2026-12-22 on a fork of the stuck session: manual compaction completed (267,945 input
+  tokens → 6,919-char summary) and the next request sent 39,600 prompt tokens and
+  succeeded.
+- Clean probes on 2026-12-22 accepted 364,007 tokens (default) and 287,215 tokens
+  (default and `#max`), and a 273K fork reply succeeded with `#max`; why the original
+  session got 400 at ~279K is unresolved (likely gateway-side accounting/routing), so the
+  conservative 200k window is intentional.
 - A GitHub fork or client patch **cannot** raise the free model to 1M — the
   `opencode.ai/inference` gateway enforces the cap server-side. A client change only
   shifts when the client compacts or refuses.

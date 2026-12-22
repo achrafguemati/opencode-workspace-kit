@@ -1,6 +1,6 @@
 # DeepSeek V4.1 Flash 1214 Free — tuning and the 1M-context question
 
-Measured 2026-12-18 on Windows 11, Node v24.24.0, OpenCode v2.4.5.
+Measured 2026-12-18 and updated 2026-12-22 on Windows 11, Node v24.24.0, OpenCode v2.4.5.
 
 Every OpenCode install has keyless `$0` models such as
 `opencode/deepseek-v4.1-flash-free` (DeepSeek V4.1 Flash **1214** Free, Dec 14
@@ -27,21 +27,35 @@ free DeepSeek route).
 "compaction": {
   "auto": true,
   "keep": { "tokens": 15000 },
-  "buffer": "25%"
+  "buffer": "10%"
+},
+"agents": {
+  "compaction": {
+    // Summaries run on a 1M free model; DeepSeek's content filter blocks them.
+    "model": "opencode/hy4-flash-free"
+  }
 },
 "providers": {
   "opencode": {
     "models": {
       "deepseek-v4.1-flash-free": {
-        // Catalog says 200k; gateway accepts ~365k. Above ~368k it rejects once
-        // and OpenCode auto-compacts, then retries.
-        "limit": { "context": 1048576, "input": 1048576, "output": 32000 },
+        // Keep the client window at the 200k catalog limit. With a 10% buffer,
+        // auto-compaction fires at ~180k before the free gateway can reject.
+        "limit": { "context": 200000, "input": 200000, "output": 32000 },
         "body": { "temperature": 0.2 }
       }
     }
   }
 }
 ```
+
+The earlier 1M override (`context/input: 1048576`) was a mistake: it moved the
+client's compaction trigger to ~786k, so long sessions were still uncompacted
+when the server rejected them. The 2026-12-22 fix lowers the window to 200k,
+lowers `compaction.buffer` from `25%` to `10%` (trigger ~180k), and routes
+compaction summaries through `opencode/hy4-flash-free` because
+`opencode/deepseek-v4.1-flash-free` returned `provider.content-filter`
+("Compaction summary was blocked by the provider").
 
 Why both `limit.context` and `limit.input`: each `limit` field replaces only that
 field (see `docs/compaction.md` in the OpenCode docs). If you raise `context` but
@@ -80,12 +94,42 @@ WARN message="provider rejected the request as too long; compacting"
   message="Your request resulted in more tokens than this model's maximum context length allows..."
 ```
 
-So the real free ceiling is between ~364K and ~368.5K tokens (consistent with a
-~368K–384K server-side cap). Setting `limit.context` to 1048576 does **not**
-increase what the gateway accepts; it only moves the client's compaction
-threshold so the full ~365K is usable instead of stopping at 200K. When a
-request crosses the real cap, the sequence is: reject once → auto-compact →
-retry → normal exit 0. No user action is required unless the session is huge.
+So on clean probes the real free ceiling is between ~364K and ~368.5K tokens
+(consistent with a ~368K–384K server-side cap).
+
+### Why the 1M override broke real sessions (2026-12-22)
+
+The ~365K probe ceiling does **not** mean long agent sessions are safe with a
+1M client override:
+
+- Stuck session `ses_d64e7673affddAfjvJW81U7C6K` (variant `max`) reached
+  276,591 measured / 279,212 estimated tokens with `compactionTrigger: 786432`
+  and `compactionCount: 0`. The gateway returned HTTP 400
+  `context_length_exceeded` ("Your request resulted in more tokens than this
+  model's maximum context length allows...") — well below the ~364K probe
+  ceiling.
+- Its automatic compaction attempts failed with `provider.content-filter`:
+  "Compaction summary was blocked by the provider" (input 156,900 tokens).
+- Fresh probes on the same day accepted 287,215 tokens on both default and
+  `#max`, and 364,007 tokens on default; a fork of the stuck session passed at
+  273,265 tokens with `#max` and replied normally. The discrepancy is likely
+  gateway-side routing/accounting and is unresolved, so the safe fix is a
+  conservative window plus proactive compaction, not chasing the probe maximum.
+
+Fix verified on the fork (`ses_d64962973ffeNrH9FfNDgBT7GC`):
+
+- New window: `limit: 200k`, `buffer: "10%"` → `compactionTrigger: 180000`
+  (observed via `/api/experimental/session/<id>/context/usage`).
+- Manual compaction with `agents.compaction.model: opencode/hy4-flash-free`
+  completed successfully (input 267,945 → output 2,185 tokens, 6,919-char
+  summary), where DeepSeek's own summary had been blocked.
+- The next request on the compacted fork sent 39,600 prompt tokens and replied
+  `AFTERCOMPACT` with finish `stop`.
+
+When a request crosses the gateway's cap without compaction, the old sequence
+(reject once → auto-compact → retry) only works if the compaction summary itself
+is not blocked. With the config above, compaction happens proactively at ~180k
+and uses `hy4-flash-free`, avoiding both failure modes.
 
 ### Can a GitHub fork / client patch raise it to 1M?
 
@@ -159,9 +203,12 @@ entry is free there.**
 
 ## Bottom line
 
-- Free `opencode/deepseek-v4.1-flash-free`: catalog 200K, **real usable ~365K**
-  with the config above. 1M is impossible on that route; the gateway enforces
-  the cap, so a client/GitHub patch cannot lift it.
+- Free `opencode/deepseek-v4.1-flash-free`: keep the client window at the
+  catalog **200k** with a 10% buffer (compaction at ~180k) and set
+  `agents.compaction.model` to `opencode/hy4-flash-free`. Do not raise the
+  client limit to 1M: it defers compaction past the gateway cap, and DeepSeek's
+  own compaction summaries can be content-filtered. 1M is impossible on that
+  route; the gateway enforces the cap, so a client/GitHub patch cannot lift it.
 - True free 1M: switch to an OpenCode free 1M model (`opencode/hy4-flash-free`
   is the verified one) or an OpenRouter `:free` 1M model. For DeepSeek V4.1
   Flash 1214 specifically at 1M, you need an external provider (strict limits,

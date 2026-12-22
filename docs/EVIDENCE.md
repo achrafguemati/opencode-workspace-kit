@@ -366,3 +366,43 @@ Tier behaviour measured with UI Automation and screenshots:
   click opened Integrations (`Esc` closed it); `Ctrl+Alt+C` opened Integrations (`Esc`
   closed it). Plugin files: `init.js` 1484 B sha256 `55891BF6…`, `plugin.toml` 225 B
   sha256 `8F348B25…`.
+
+## DeepSeek free compaction fix (2026-12-22, v1.12.2)
+
+Symptom: a long session on `opencode/deepseek-v4.1-flash-free#max` failed with HTTP 400
+`context_length_exceeded` and `provider.content-filter` ("Compaction summary was blocked
+by the provider").
+
+Diagnosis on this machine (Windows 11, OpenCode v2.4.5, service `127.0.0.1:28894`):
+
+- Stuck session `ses_d64e7673affddAfjvJW81U7C6K` ("Avengers Doomsday SRT sync"):
+  measured prompt 276,591 / estimatedTotal 279,212 tokens, `compactionTrigger: 786432`,
+  `compactionCount: 0` — the template's old 1M DeepSeek `limit` override deferred
+  compaction to ~786k, far past the gateway cap.
+- Both prior auto-compaction rows (`2188`, `2231`) failed with `provider.content-filter`,
+  input 156,900 tokens, zero summary output.
+- Fresh probes on 2026-12-22 accepted 287,215 tokens on default and `#max`, and 364,007 on
+  default; `#max` itself is not the cause. A fork of the stuck session passed at 273,265
+  tokens with `#max` (reply `FORKTEST`). Why the original session hit 400 at ~279k while
+  probes and the fork pass at ~273–364k is unresolved (likely gateway-side accounting or
+  routing), so the fix deliberately uses a conservative client window.
+
+Local fix applied to `~/.config/opencode/opencode.jsonc` (backup
+`opencode.jsonc.bak-20261222-pre-compaction-fix`):
+
+- `providers.opencode.models["deepseek-v4.1-flash-free"].limit` → `{context: 200000,
+  input: 200000, output: 32000}`.
+- `compaction.buffer` → `"10%"` (keep 15000, auto true); `agents.compaction.model` →
+  `"opencode/hy4-flash-free"`.
+- `opencode debug config` / `opencode debug agents` confirmed the compaction agent resolves
+  to `hy4-flash-free`; the running service hot-loaded the config.
+
+Verification on fork `ses_d64962973ffeNrH9FfNDgBT7GC`:
+
+- `GET /api/experimental/session/<id>/context/usage` now reports `limit: 200000`,
+  `compactionTrigger: 180000`, `reserve: 20000` (estimatedTotal 277,793, compacted false).
+- `POST /api/session/<id>/compact` created compaction row `2255`: status `completed`,
+  tokens `{input: 267945, output: 2185, reasoning: 2228}`, summary length 6,919 chars —
+  the summary succeeded on `hy4-flash-free` where DeepSeek had been content-filtered.
+- Next request `opencode/deepseek-v4.1-flash-free#max` on the compacted fork sent
+  **39,600** prompt tokens, replied `AFTERCOMPACT`, finish `stop`, exit 0.
